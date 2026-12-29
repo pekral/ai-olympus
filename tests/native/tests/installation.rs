@@ -51,6 +51,13 @@ fn restored_manifest_matches_the_installation_guide() {
             "| `{key}` | `ai-review-engine recurrence <skills>` |"
         )));
     }
+    for key in [
+        "promotion.min-occurrences",
+        "promotion.min-distinct-tasks",
+        "promotion.min-confidence",
+    ] {
+        assert!(guide.contains(&format!("| `{key}` | `ai-review-engine recurrence <skills> --patterns`, `~/.local/bin/ai-team promote-learning` |")));
+    }
     let readme = read("README.md");
     assert!(readme.contains("(docs/installation.md#project-manifest)"));
     assert!(readme.contains("(docs/installation.md#cli-switches)"));

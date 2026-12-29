@@ -1,5 +1,57 @@
 use super::*;
 
+#[test]
+fn approved_designs_route_to_implementation_review_and_acceptance_on_every_tier() {
+    for tier in ["FAST", "STANDARD", "CRITICAL"] {
+        let output = Command::new(bin("ai-team"))
+            .args([
+                "route",
+                "--tier",
+                tier,
+                "--runtime-acceptance",
+                "--thorough",
+                "--tracker",
+                "no",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{tier}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let plan = json(&output.stdout);
+        let roles: Vec<_> = plan["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|stage| stage["role"].as_str())
+            .collect();
+        assert!(!roles.contains(&"michelangelo"), "{tier}");
+        for role in ["donatello", "leonardo", "raphael"] {
+            assert!(roles.contains(&role), "{tier} missing {role}");
+        }
+    }
+}
+
+#[test]
+fn prevention_proposals_use_the_installed_team_cli_only() {
+    let legacy = "commands/_shared/propose-prevention.sh";
+    assert!(!root().join(legacy).try_exists().unwrap());
+    assert!(!read("composer.json").contains(legacy));
+    for command in ["propose-prevention", "promote-learning"] {
+        let help = success(invoke(
+            Command::new(bin("ai-team")).args([command, "--help"]),
+            b"",
+        ));
+        assert!(
+            String::from_utf8(help)
+                .unwrap()
+                .contains(&format!("ai-team {command}"))
+        );
+    }
+}
+
 fn read(path: &str) -> String {
     fs::read_to_string(root().join(path)).unwrap()
 }
