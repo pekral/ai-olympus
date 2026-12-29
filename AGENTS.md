@@ -12,6 +12,8 @@ Use `~/.local/bin/ai-team` for setup, contract bundles and replay. Preserve the 
 
 The authoritative team profile lives in `agentic-vibes/ai-team/profiles/olympus`. Restore it with `cargo run --locked --manifest-path scripts/components/Cargo.toml` from a trusted checkout. Never edit generated role, skill or workflow files in Olympus. Implement shared logic in Rust in the owning Agentic Vibes repository, verify parity, update the pinned revision and remove the replaced implementation from Olympus. Never add a second implementation as a fallback.
 
+After each migration step, remove the temporary builds and test copies that this run no longer needs. Keep active work, user files, installed tools, audit records and review evidence. Check free disk space before starting the next step.
+
 ## Codex integration
 
 - Before changing files, inspect `.codex/rules/` and read every rule whose `paths` frontmatter matches the files in scope. Rules without `paths` apply to every task.

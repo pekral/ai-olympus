@@ -432,7 +432,7 @@ fn composer_cli_preserves_usage_failures() {
         (vec!["unknown"], "Unknown command: unknown"),
         (
             vec!["graph", "query"],
-            "Usage: composer olympus -- graph build",
+            "Usage: composer olympus -- graph build [--run-dir <dir>] | composer olympus -- graph query <path|class|symbol> [--limit <n>] [--run-dir <dir>]\n",
         ),
         (
             vec!["memory", "query", "--role", "donatello"],
@@ -1068,3 +1068,46 @@ mod global;
 
 #[path = "handoffs/editors.rs"]
 mod editors;
+
+#[path = "handoffs/stats.rs"]
+mod stats;
+
+#[path = "handoffs/memory.rs"]
+mod memory;
+
+#[test]
+fn offline_composer_install_keeps_built_in_commands_and_creates_no_project_tools() {
+    let package = json(&fs::read(root().join("composer.json")).unwrap());
+    assert!(package.get("bin").is_none());
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("composer.json"), "{}").unwrap();
+    let run = |argument: &str| {
+        Command::new(bin("ai-team"))
+            .current_dir(dir)
+            .env_clear()
+            .env("HOME", dir)
+            .env("PATH", "/usr/bin:/bin")
+            .env("COMPOSER_DISABLE_NETWORK", "1")
+            .args(["olympus-cli", "--ensure-project-tools"])
+            .arg(root())
+            .arg(argument)
+            .output()
+            .unwrap()
+    };
+    let help = success(run("help"));
+    assert!(String::from_utf8_lossy(&help).contains("composer olympus -- install"));
+    let out = run("install --force");
+    assert!(out.status.success(), "{out:?}");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("Project tools unavailable")
+            && err.contains("Built-in tools remain available"),
+        "{err}"
+    );
+    let workflow =
+        fs::read_to_string(dir.join(".codex/commands/_shared/orchestration/context-retrieval.inc"))
+            .unwrap();
+    assert!(workflow.contains("ai-team pack-context pack"));
+    assert!(!dir.join(".tools").exists());
+}
