@@ -182,6 +182,238 @@ fn installed_architecture_review_links_to_one_rule() {
     }
 }
 
+const AGENT_TARGETS: [(&str, &str, &str); 3] = [
+    (".claude/agents", "md", "agents"),
+    (".codex/agent-instructions", "md", "agents"),
+    (".codex/agents", "toml", "codex/agents"),
+];
+fn old_agent(name: &str) -> Vec<u8> {
+    fs::read(root().join("tests/Fixtures/legacy-agents").join(name)).unwrap()
+}
+
+#[test]
+fn legacy_agents_only_remove_known_copies() {
+    let names = [
+        ("apollo", "michelangelo"),
+        ("argus", "raphael"),
+        ("athena", "leonardo"),
+        ("daedalus", "krang"),
+        ("hephaestus", "donatello"),
+        ("hermes", "april"),
+        ("metalhead", "krang"),
+    ];
+    for custom in [false, true] {
+        let tmp = project();
+        let dir = tmp.path();
+        for (target, ext, _) in AGENT_TARGETS {
+            let path = dir.join(target);
+            fs::create_dir_all(&path).unwrap();
+            if !custom {
+                fs::write(path.join(format!("custom.{ext}")), "user-owned agent").unwrap();
+            }
+            for (old, _) in names {
+                let file = format!("{old}.{ext}");
+                let bytes = if custom {
+                    format!("customized {old}").into_bytes()
+                } else {
+                    old_agent(&file)
+                };
+                fs::write(path.join(file), bytes).unwrap();
+            }
+        }
+        let out = install(dir, &["--force"]);
+        assert!(
+            out.contains(if custom {
+                "21 file(s) across the target directories no longer exist in source"
+            } else {
+                "21 pruned"
+            }),
+            "{out}"
+        );
+        for (target, ext, _) in AGENT_TARGETS {
+            let path = dir.join(target);
+            if !custom {
+                assert_eq!(
+                    fs::read(path.join(format!("custom.{ext}"))).unwrap(),
+                    b"user-owned agent"
+                );
+            }
+            for (old, new) in names {
+                let file = path.join(format!("{old}.{ext}"));
+                if custom {
+                    assert_eq!(
+                        fs::read_to_string(file).unwrap(),
+                        format!("customized {old}")
+                    );
+                } else {
+                    assert!(!file.try_exists().unwrap());
+                }
+                assert!(path.join(format!("{new}.{ext}")).is_file());
+            }
+        }
+    }
+}
+
+#[test]
+fn legacy_agents_retire_shredder_after_krang_is_current() {
+    let tmp = project();
+    let dir = tmp.path();
+    for (target, ext, _) in AGENT_TARGETS {
+        let path = dir.join(target);
+        fs::create_dir_all(&path).unwrap();
+        let file = format!("shredder.{ext}");
+        fs::write(path.join(&file), old_agent(&file)).unwrap();
+    }
+    let adapters = [
+        (".cursor/agents", "Cursor"),
+        (".agents/agents", "Antigravity"),
+    ];
+    for (target, adapter) in adapters {
+        let path = dir.join(target);
+        fs::create_dir_all(&path).unwrap();
+        fs::write(
+            path.join("shredder.md"),
+            old_agent(&format!("shredder-{adapter}.md")),
+        )
+        .unwrap();
+        fs::write(path.join("krang.md"), "older Krang").unwrap();
+    }
+    install(dir, &[]);
+    for (target, ext, _) in AGENT_TARGETS {
+        assert!(dir.join(target).join(format!("krang.{ext}")).is_file());
+        assert!(
+            !dir.join(target)
+                .join(format!("shredder.{ext}"))
+                .try_exists()
+                .unwrap()
+        );
+    }
+    for (target, adapter) in adapters {
+        assert_eq!(
+            fs::read(dir.join(target).join("shredder.md")).unwrap(),
+            old_agent(&format!("shredder-{adapter}.md"))
+        );
+    }
+    install(dir, &["--force"]);
+    for (target, adapter) in adapters {
+        let path = dir.join(target);
+        assert!(!path.join("shredder.md").try_exists().unwrap());
+        assert!(
+            fs::read_to_string(path.join("krang.md"))
+                .unwrap()
+                .contains("owns the effective assignment")
+        );
+        let mut local = old_agent(&format!("shredder-{adapter}.md"));
+        local.extend_from_slice(b"\nLocal instructions.\n");
+        fs::write(path.join("shredder.md"), local).unwrap();
+    }
+    install(dir, &["--force"]);
+    for (target, adapter) in adapters {
+        let mut local = old_agent(&format!("shredder-{adapter}.md"));
+        local.extend_from_slice(b"\nLocal instructions.\n");
+        assert_eq!(
+            fs::read(dir.join(target).join("shredder.md")).unwrap(),
+            local
+        );
+    }
+}
+
+#[test]
+fn legacy_agents_reuse_splinter_only_for_shipped_versions() {
+    for (version, flags) in [("", &[][..]), ("", &["--force"][..]), ("older", &[][..])] {
+        let tmp = project();
+        let dir = tmp.path();
+        for (target, ext, _) in AGENT_TARGETS {
+            let path = dir.join(target);
+            fs::create_dir_all(&path).unwrap();
+            let suffix = match (version, ext) {
+                ("", _) => "",
+                (_, "md") => "-0.3",
+                _ => "-0.2",
+            };
+            fs::write(
+                path.join(format!("splinter.{ext}")),
+                old_agent(&format!("splinter{suffix}.{ext}")),
+            )
+            .unwrap();
+            if !flags.is_empty() {
+                fs::write(
+                    path.join(format!("krang.{ext}")),
+                    "orchestrator replacement",
+                )
+                .unwrap();
+            }
+        }
+        assert!(!install(dir, flags).contains("Kept "));
+        for (target, ext, source) in AGENT_TARGETS {
+            let file = format!("splinter.{ext}");
+            let bytes = fs::read(dir.join(target).join(&file)).unwrap();
+            assert_eq!(bytes, fs::read(root().join(source).join(&file)).unwrap());
+            assert_ne!(bytes, old_agent(&file));
+        }
+        assert!(!install(dir, &[]).contains("Kept "));
+        let path = dir.join(".claude/agents/splinter.md");
+        let mut local = old_agent("splinter.md");
+        local.extend_from_slice(b"local edit");
+        fs::write(&path, &local).unwrap();
+        let out = install(dir, &[]);
+        assert_eq!(fs::read(path).unwrap(), local);
+        for msg in [
+            "Kept ",
+            "/.claude/agents/splinter.md: it differs",
+            "install --force",
+        ] {
+            assert!(out.contains(msg), "{out}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn legacy_agents_preserve_links_except_known_retired_targets() {
+    use std::os::unix::fs::symlink;
+    let tmp = project();
+    let dir = tmp.path();
+    for (target, ext, source) in AGENT_TARGETS {
+        let path = dir.join(target);
+        fs::create_dir_all(&path).unwrap();
+        for (name, value) in [
+            ("local", "custom agent"),
+            ("krang", "older Krang"),
+            ("rocksteady", "custom Rocksteady"),
+            ("shredder", "context-only Shredder"),
+        ] {
+            fs::write(path.join(format!("{name}.{ext}")), value).unwrap();
+        }
+        let file = format!("bebop.{ext}");
+        symlink(root().join(source).join(&file), path.join(file)).unwrap();
+    }
+    let link = dir.join(".claude/agents/splinter.md");
+    let legacy = root().join("tests/Fixtures/legacy-agents/splinter.md");
+    symlink(&legacy, &link).unwrap();
+    install(dir, &[]);
+    assert_eq!(fs::read_link(&link).unwrap(), legacy);
+    for (target, ext, _) in AGENT_TARGETS {
+        assert!(dir.join(target).join(format!("bebop.{ext}")).is_symlink());
+    }
+    fs::remove_file(link).unwrap();
+    install(dir, &["--force"]);
+    for (target, ext, _) in AGENT_TARGETS {
+        let path = dir.join(target);
+        assert!(!path.join(format!("bebop.{ext}")).is_symlink());
+        for (name, value) in [
+            ("local", "custom agent"),
+            ("rocksteady", "custom Rocksteady"),
+            ("shredder", "context-only Shredder"),
+        ] {
+            assert_eq!(
+                fs::read_to_string(path.join(format!("{name}.{ext}"))).unwrap(),
+                value
+            );
+        }
+    }
+}
+
 #[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
