@@ -22,7 +22,7 @@ suppress:
   - id: REF_CYCLE
     path: rules/api/general.md
     line: 81
-    fingerprint: fe062f2fc650c63b6bfea307476fe2b03e4e45d419da32a2e8a8a6ec80e66fb3
+    fingerprint: cb7214d55165f9029b7f99543c0c6e961428599021eda4d0359f417d65715395
     reason: "The API rule links to safe validation messages. The backend rule links back for severity only. Neither tells a reader to recursively load the other."
   - id: SEC_RISKY_COMMAND
     path: rules/compound-engineering/concurrency.md
@@ -42,27 +42,27 @@ suppress:
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
     line: 0
-    fingerprint: a464d6837f2957e5d62c7da0bb2800fef893e18081a7ab27f91bc6b1a3d56be6
+    fingerprint: 89202ecd448143ce1b5b4d3bffb3d7749633de635c7f575a59abf2460e23ac0d
     reason: "The orchestration rules select this template only after a pre-existing issue has been verified and deferred."
   - id: REF_DEPTH
     path: skills/cleanup-local-branches/SKILL.md
     line: 0
-    fingerprint: c6f529194b1eabd2655a2a7514827e94b2e283459cb3a1d1c3ea14dfb42eaa44
+    fingerprint: 1f02e89f3c7a0f03f5ba26c65c43a18a79015db9416ceff62ef805bcf3d4eb58
     reason: "The Git policy references the orchestration and tracker policies. Their Jira publishing template is not a step in local branch cleanup."
   - id: REF_DEPTH
     path: skills/code-review/references/feedback-loop.md
     line: 0
-    fingerprint: 69fb7aa64f843c37b862c50db43ec44e25669853aed0d87ecbef8bbe4d5b698b
+    fingerprint: 2898bddd14d66cff2c1360461814f7942f675d806dbb91eacdfe9e93fc7dd2b6
     reason: "The tracker links to review rounds. Only a review that records a finding needs the feedback procedure."
   - id: REF_DEPTH
     path: skills/composer-update-pr/SKILL.md
     line: 0
-    fingerprint: 4c99fcc5669ceb1e3e45f3d100d7317ed7b057e846141004461397f2a8647c0b
+    fingerprint: 1ca77633bb7ee69cdf6d16e18c835e65fa24b21e64cfbd2e98ae6787d988250d
     reason: "General project rules link to multi-PR summaries via the review policy. A dependency update does not load all summary variants."
   - id: REF_DEPTH
     path: skills/github-issue-triage/templates/close-evidence-comment.md
     line: 0
-    fingerprint: ef28d317e1158d5c610413039af6f8034e42d49d646d6d64319962a09ca36171
+    fingerprint: 2405d7963fa787c21e60c67fff0b80b25ad488d374cf7044ac8b1fc723b27c6d
     reason: "Writing and orchestration rules link to the backlog sweep. Only closing a triage item needs its evidence template."
   - id: SEC_RISKY_COMMAND
     path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
@@ -102,7 +102,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/verify-merge-readiness/templates/bug-pull-request-body.md
     line: 0
-    fingerprint: 87f9df2509179fcd4971cdca7cf46fb2aad8d954c3ed1dbb5c393f7e973b2ba2
+    fingerprint: f84ff50c7694341068fbd668ccf29c71893c75bc7ac424b95ac2e7a038ed8814
     reason: "Orchestration delegates PR preparation to a separate skill. Only bug preparation uses this body template."
   - id: CLAUDE_EXTENSION
     path: skills/merge-github-pr-fast/SKILL.md
