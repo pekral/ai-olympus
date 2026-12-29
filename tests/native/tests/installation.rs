@@ -83,6 +83,15 @@ fn active_package_documents_reference_markdown_rules_outside_cursor() {
             continue;
         }
         let text = read(file);
+        for retired in [
+            "a concrete input value, a request / event payload, a boundary value, an expected output, or an expected error message",
+            "If the assignment contains test data or test scenarios, verify they are covered by existing or new tests. Flag missing test coverage as a finding.",
+        ] {
+            assert!(
+                !text.contains(retired),
+                "{file} duplicates or weakens the profile's data coverage rule"
+            );
+        }
         for path in &retired {
             for (start, _) in text.match_indices(path) {
                 assert!(
