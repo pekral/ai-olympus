@@ -287,6 +287,26 @@ fn mutate(method: &str, path: &str, body: &[u8], mode: &str) {
         if matches!(mode, "platform" | "platform-edit") {
             saved.as_object_mut().unwrap().remove("jsdPublic");
         }
+        if mode.starts_with("edit-mention") {
+            fn enrich(node: &mut Value, other: bool) -> usize {
+                if node["type"] == "mention" {
+                    node["attrs"]["text"] = json!("＠Petr Example");
+                    node["attrs"]["accessLevel"] = json!("");
+                    if other {
+                        node["attrs"]["id"] = json!("another-account");
+                    }
+                    return 1;
+                }
+                node.get_mut("content")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                    .map(|n| enrich(n, other))
+                    .sum()
+            }
+            assert_eq!(saved["jsdPublic"], true);
+            assert!(enrich(&mut saved["body"], mode == "edit-mention-other") > 0);
+        }
         if mode == "mismatched-readback" {
             saved["body"]["content"][0]["content"][0]["text"] =
                 json!("Edited between write and confirmation.")

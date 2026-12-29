@@ -1,0 +1,14 @@
+h2. What changed
+
+*Problem:* Jira displayed {{h2.}} as plain text.
+
+* The [pull request|https://github.com/pekral/ai-olympus/pull/117] fixes _formatting_.
+# Verify the comment.
+
+{quote}The comment must render.{quote}
+
+{code:php}
+echo 'formatted';
+{code}
+
+----

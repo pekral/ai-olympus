@@ -13,7 +13,10 @@ fn prior(mode: &str, plan: &mut Value, source: &mut String) -> Value {
         )
     }
     if mode.starts_with("edit-discussed")
-        || matches!(mode, "edit-answers" | "edit-dropped-question")
+        || matches!(
+            mode,
+            "edit-answers" | "edit-mention" | "edit-mention-other" | "edit-dropped-question"
+        )
     {
         text = text.replace(OPEN, &format!("{OPEN}{QUESTION}"));
     }
@@ -30,7 +33,7 @@ fn prior(mode: &str, plan: &mut Value, source: &mut String) -> Value {
     if matches!(mode, "platform-edit" | "jsm-unknown") {
         old.as_object_mut().unwrap().remove("jsdPublic");
     }
-    if mode == "edit-answers" {
+    if matches!(mode, "edit-answers" | "edit-mention" | "edit-mention-other") {
         *source=source.replace(OPEN,&format!("{OPEN}{QUESTION}  ✅ *Answer* (Owner, 21 Nov): Staff retain access. The code matches. This does not block the merge.\n"))
     }
     if mode.starts_with("edit-discussed") {
@@ -53,7 +56,10 @@ fn prior(mode: &str, plan: &mut Value, source: &mut String) -> Value {
     }
     let rest = mode.starts_with("rest-edit")
         || mode.starts_with("edit-discussed")
-        || matches!(mode, "edit-answers" | "edit-dropped-question");
+        || matches!(
+            mode,
+            "edit-answers" | "edit-mention" | "edit-mention-other" | "edit-dropped-question"
+        );
     if rest {
         plan["previous_updated"] = json!(PRIOR);
         old["updated"] = json!(if mode == "rest-edit-stale" {
@@ -257,7 +263,7 @@ fn verify(mode: &str, edit: bool, result: &Output) {
         "wiki-change" => "approved-wiki",
         "partial" => "comment-snapshot",
         "sync" => "media",
-        "mismatched-readback" => "readback-body id=17",
+        "mismatched-readback" | "edit-mention-other" => "readback-body id=17",
         "sync-edit" => "comment-intent",
         "rest-edit-stale" => "readback-body",
         _ => "",
@@ -269,7 +275,7 @@ fn verify(mode: &str, edit: bool, result: &Output) {
         expect(result, 3);
         assert!(err(result).contains(why), "{}", err(result));
         let expected = match mode {
-            "mismatched-readback" => vec![put],
+            "mismatched-readback" | "edit-mention-other" => vec![put],
             "review-before-comment" => vec![upload; 3],
             _ => vec![],
         };
@@ -306,7 +312,7 @@ fn verify(mode: &str, edit: bool, result: &Output) {
                 assert!(text.contains(phrase))
             }
         }
-        if mode == "edit-answers" {
+        if matches!(mode, "edit-answers" | "edit-mention" | "edit-mention-other") {
             assert!(
                 text.contains("Should staff retain access? Blocks the merge.")
                     && text.contains("The code matches.")

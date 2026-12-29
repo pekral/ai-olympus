@@ -216,7 +216,7 @@ fn main() {
     let modes = include_str!("cases.txt")
         .lines()
         .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(modes.len(), 74, "incomplete Jira contract suite");
+    assert_eq!(modes.len(), 76, "incomplete Jira contract suite");
     for mode in modes {
         fixture(mode)
     }

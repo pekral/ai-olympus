@@ -72,3 +72,5 @@ wrong-area
 wrong-caption
 wrong-link
 invalid-issue-id
+edit-mention
+edit-mention-other
