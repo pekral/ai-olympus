@@ -525,3 +525,46 @@ fn prune_is_opt_in_and_counts_files_separately_from_permissions() {
     assert!(!rule.exists());
     assert!(dir.join(".claude/rules/php/core-standards.md").is_file());
 }
+
+#[test]
+fn installed_maintenance_guide_matches_the_proposal_and_rejects_stale_approval() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    let g = |args: &[&str]| git(dir, args);
+    g(&["init", "-b", "trunk"]);
+    g(&["add", "AGENTS.md", "composer.json"]);
+    g(&["commit", "-qm", "initial"]);
+    let plan = json!({"revision":g(&["rev-parse","HEAD"]),"default_branch":"trunk","blockers":[],"steps":{}});
+    let run = |mode: &str, args: &[&str]| {
+        invoke(
+            Command::new(bin("ai-team"))
+                .current_dir(dir)
+                .args(["maintenance", mode])
+                .arg(dir)
+                .args(args),
+            plan.to_string().as_bytes(),
+        )
+    };
+    let proposal = json(&success(run("generate", &[])));
+    for client in [".claude", ".agents"] {
+        let skill = dir.join(client).join("skills/repository-maintenance");
+        assert!(skill.join("SKILL.md").is_file());
+        assert_eq!(
+            proposal["files"][".ai-olympus/maintenance-agent.md"],
+            fs::read_to_string(skill.join("templates/maintenance-agent.md")).unwrap()
+        );
+    }
+    let rules = fs::read(dir.join("AGENTS.md")).unwrap();
+    g(&["commit", "--allow-empty", "-qm", "move HEAD"]);
+    let rejected = run(
+        "apply",
+        &["--approved-sha256", proposal["sha256"].as_str().unwrap()],
+    );
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr).contains("not inspected at the current revision")
+    );
+    assert_eq!(fs::read(dir.join("AGENTS.md")).unwrap(), rules);
+    assert!(!dir.join(".ai-olympus").exists());
+}
