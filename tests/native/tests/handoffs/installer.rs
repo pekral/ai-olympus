@@ -51,6 +51,30 @@ fn both_clients_install_the_same_last_round_publication_contract() {
 }
 
 #[test]
+fn installed_fix_round_keeps_worktree_isolation_and_handoff() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (skills, agents) in [
+        (".agents/skills", ".codex/agent-instructions"),
+        (".claude/skills", ".claude/agents"),
+    ] {
+        let guide = fs::read_to_string(
+            dir.join(skills)
+                .join("process-code-review/references/close-the-defect-class.md"),
+        )
+        .unwrap();
+        assert!(guide.contains("## Attack the fix before the push"));
+        assert!(guide.contains(
+            "never touch a ref or a directory that another worktree or session reads or writes."
+        ));
+        assert!(guide.contains("ai-quality-gate olympus-run --exclusive"));
+        let handoff = fs::read_to_string(dir.join(agents).join("donatello.md")).unwrap();
+        assert!(handoff.contains("- **Attacks tried:** in a fix round,"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
