@@ -389,3 +389,309 @@ p.run("",json!([]),&format!("Ready after the open decision has an answer.\n\n{en
         );
     }
 }
+
+const ISSUE: &str = "https://github.com/acme/widgets/issues/42";
+fn issue_row(id: u64, login: &str, body: &str) -> Value {
+    let mut c = row(id, login, body);
+    c["issue_url"] = json!("https://api.github.com/repos/acme/widgets/issues/42");
+    c["html_url"] = json!(format!("{ISSUE}#issuecomment-{id}"));
+    c
+}
+impl Publisher {
+    fn prepare(&self, rows: &[Value], login: &str) -> Command {
+        let dir = self.0.path();
+        for f in ["calls", "payload", "deleted", "publication.audit"] {
+            fs::write(dir.join(f), "").unwrap();
+        }
+        for c in rows {
+            fs::write(dir.join(c["id"].to_string()), c.to_string()).unwrap();
+        }
+        fs::write(dir.join("list"), json!(rows).to_string()).unwrap();
+        let mut cmd = Command::new(bin("ai-team"));
+        cmd.current_dir(dir)
+            .env_clear()
+            .env("PATH", dir.join(".local/bin"))
+            .env("HOME", dir)
+            .env("CASE", "ok")
+            .env("ACTOR", login)
+            .env("AUDIT_TRAIL_ROLE", "publisher")
+            .env("AUDIT_TRAIL_FILE", dir.join("publication.audit"));
+        cmd
+    }
+    fn remove(&self, rows: &[Value], login: &str, exit: i32) -> String {
+        let dir = self.0.path();
+        fs::write(dir.join("item"), r#"{"number":42}"#).unwrap();
+        let out = self
+            .prepare(rows, login)
+            .arg("delete-comment")
+            .arg(root().join("skills"))
+            .args(["--", "github", "--review-merge", ISSUE, "801", "803"])
+            .output()
+            .unwrap();
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{out:?} {calls} {rows:?}");
+        assert_eq!(
+            fs::read_to_string(dir.join("deleted")).unwrap(),
+            if exit == 0 { "801" } else { "" }
+        );
+        if exit == 0 {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("deleted id=801"));
+        }
+        String::from_utf8(out.stderr).unwrap()
+    }
+}
+
+#[test]
+fn github_rechecks_replies_immediately_before_deletion() {
+    let publisher = Publisher::new();
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/delete.json")).unwrap();
+    assert_eq!(cases.len(), 62);
+    for case in cases {
+        let actor = case["login"].as_str().unwrap();
+        let marker = format!("<!-- cr-comment:actor={actor} -->");
+        let rows = [
+            issue_row(
+                801,
+                actor,
+                &format!("Round 1: the limit is 2 MB.\n\n{marker}"),
+            ),
+            issue_row(802, "reporter", case["body"].as_str().unwrap()),
+            issue_row(803, actor, &format!("Round 2: merged.\n\n{marker}")),
+        ];
+        let exit = case["exit"].as_i64().unwrap() as i32;
+        assert_eq!(exit == 0, case["deleted"].as_bool().unwrap());
+        publisher.remove(&rows, actor, exit);
+    }
+}
+#[test]
+fn github_refuses_incomplete_threads_or_disguised_pull_requests() {
+    let p = Publisher::new();
+    let dir = p.0.path();
+    let rows = [issue_row(801, "bot", MARK), issue_row(803, "bot", MARK)];
+    let run = |target: &str, item: &str, mode: &str, args: &[&str], exit| {
+        if !item.is_empty() {
+            fs::write(dir.join("item"), item).unwrap();
+        }
+        let out = p
+            .prepare(&rows, "bot")
+            .env("CASE", mode)
+            .arg("delete-comment")
+            .arg(root().join("skills"))
+            .args(["--", "github", "--review-merge", target])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(exit),
+            "{target} {item} {mode} {out:?}"
+        );
+        assert_eq!(fs::read(dir.join("deleted")).unwrap(), b"");
+        if args == ["801", "803"] {
+            assert!(
+                !fs::read_to_string(dir.join("calls"))
+                    .unwrap()
+                    .contains("DELETE")
+            );
+            assert!(String::from_utf8_lossy(&out.stderr).contains("nothing is deleted"));
+        }
+    };
+    let ids = &["801", "803"];
+    for bad in [
+        "",
+        r#"{"number":43}"#,
+        r#"{"message":"Not Found"}"#,
+        "not json",
+    ] {
+        run(ISSUE, bad, "ok", ids, 3);
+    }
+    for pull in ["null", "{}", r#"{"url":"x"}"#] {
+        let item = format!(r#"{{"number":42,"pull_request":{pull}}}"#);
+        run(ISSUE, &item, "ok", ids, 4);
+        run(&format!("{ISSUE}/"), &item, "ok", ids, 4);
+    }
+    let item = r#"{"number":42}"#;
+    run(PR, item, "ok", ids, 1);
+    run(ISSUE, item, "ok", &["801"], 1);
+    run(ISSUE, item, "ok", &["803", "803"], 4);
+    run(ISSUE, item, "missing", ids, 3);
+}
+#[test]
+fn github_rechecks_ownership_markers_and_operator_lines() {
+    let p = Publisher::new();
+    let first = issue_row(
+        801,
+        "bot",
+        &format!("Round 1: the limit is 2 MB.\n\n{MARK}"),
+    );
+    let last = issue_row(803, "bot", &format!("Round 2: merged.\n\n{MARK}"));
+    let ready = "<!-- merge-readiness:actor=bot -->";
+    p.remove(
+        &[
+            first.clone(),
+            issue_row(802, "reporter", "Thanks, I will check it tomorrow."),
+            last.clone(),
+            issue_row(
+                804,
+                "bot",
+                &format!("Carried over: Round 1: the limit is 2 MB.\n\n{ready}"),
+            ),
+        ],
+        "bot",
+        0,
+    );
+    for (login, reply) in [
+        (
+            "reporter",
+            format!("See {ISSUE}#issuecomment-801 for the limit."),
+        ),
+        (
+            "reporter",
+            "> Round 1: the limit is 2 MB.\n\nWhy 2 MB?".to_owned(),
+        ),
+        (
+            "bot",
+            "Round 1: the limit is 2 MB. Agreed, raising it.".to_owned(),
+        ),
+    ] {
+        p.remove(
+            &[first.clone(), issue_row(802, login, &reply), last.clone()],
+            "bot",
+            4,
+        );
+    }
+    let mut wrong = last.clone();
+    wrong["issue_url"] = json!("https://api.github.com/repos/acme/widgets/issues/43");
+    for carrier in [
+        wrong,
+        issue_row(803, "bot", "Missing marker"),
+        issue_row(803, "stranger", MARK),
+        issue_row(803, "bot", &format!("```\n{MARK}\n```")),
+    ] {
+        p.remove(&[first.clone(), carrier], "bot", 4);
+    }
+    for target in [
+        issue_row(801, "bot", "Missing marker"),
+        issue_row(801, "stranger", MARK),
+        issue_row(801, "bot", ready),
+        issue_row(801, "bot", &format!("{MARK}\n{ready}")),
+    ] {
+        p.remove(&[target, last.clone()], "bot", 4);
+    }
+    for pattern in [
+        "Note\r```\n%s\n```",
+        "```\n    ```\n%s\n```",
+        "<div>\n```\n</div>\n\n```\n%s",
+        "- Finding 2:\n\n  ```\n```\n%s\n```",
+        "```\n~~~\n%s\n```",
+        "````\n```\n%s\n````",
+    ] {
+        let quoted = pattern.replace("%s", MARK);
+        let err = p.remove(
+            &[
+                first.clone(),
+                issue_row(803, "bot", &format!("Round 2: merged.\n\n{quoted}")),
+            ],
+            "bot",
+            4,
+        );
+        assert!(err.contains("does not carry this actor's cr-comment marker"));
+        let err = p.remove(
+            &[
+                issue_row(801, "bot", &format!("Round 1.\n\n{quoted}")),
+                last.clone(),
+            ],
+            "bot",
+            4,
+        );
+        assert!(err.contains("the comment does not carry this actor's cr-comment marker"));
+    }
+    p.remove(
+        &[
+            issue_row(
+                801,
+                "bot",
+                &format!("Round 1: fix it so.\n\n```php\n$limit = 2;\n```\n\n{MARK}"),
+            ),
+            last.clone(),
+        ],
+        "bot",
+        0,
+    );
+    let edited = issue_row(
+        801,
+        "bot",
+        &format!(
+            "Round 1: the limit is 2 MB.\n\nDecision: keep the 2 MB limit.\n\n<!-- cr-comment:lines=1c281f44 -->\n{MARK}"
+        ),
+    );
+    p.remove(&[edited.clone(), last], "bot", 4);
+    for (line, exit) in [
+        ("The operator decided to keep the limit.", 4),
+        ("Decision: keep the 2 MB limit.", 0),
+    ] {
+        p.remove(
+            &[
+                edited.clone(),
+                issue_row(803, "bot", &format!("Round 2: merged.\n\n{line}\n\n{MARK}")),
+            ],
+            "bot",
+            exit,
+        );
+    }
+}
+
+#[test]
+fn github_updates_only_the_requested_review_on_the_same_issue() {
+    let p = Publisher::new();
+    let dir = p.0.path();
+    let run = |rows: &[Value], args: &[&str], exit| {
+        let out = invoke(
+            p.prepare(rows, "bot")
+                .arg("github-comment")
+                .arg(root().join("skills"))
+                .args(args),
+            b"Merged text.\n",
+        );
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        let patch = fs::read_to_string(dir.join("payload")).unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{out:?} {calls}");
+        if exit == 0 {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("action=updated id=801"));
+            assert!(
+                calls.contains("repos/acme/widgets/issues/comments/801")
+                    && !calls.contains("issues/comments/803")
+            );
+            assert!(patch.contains("Merged text.") && patch.contains("cr-comment:actor=bot"));
+        } else {
+            assert!(patch.is_empty());
+            assert!(!calls.contains("-X PATCH"));
+        }
+    };
+    run(
+        &[issue_row(801, "bot", MARK), issue_row(803, "bot", MARK)],
+        &["--comment-id", "801", ISSUE, "-"],
+        0,
+    );
+    let mut wrong = issue_row(806, "bot", MARK);
+    wrong["issue_url"] = json!("https://api.github.com/repos/acme/widgets/issues/43");
+    for c in [
+        issue_row(802, "stranger", MARK),
+        wrong,
+        issue_row(805, "bot", "<!-- merge-readiness:actor=bot -->"),
+        issue_row(804, "bot", "A plain note."),
+    ] {
+        let id = c["id"].to_string();
+        run(&[c], &["--comment-id", &id, ISSUE, "-"], 3);
+    }
+    run(&[], &["--comment-id", "807", ISSUE, "-"], 3);
+    for opts in [
+        vec!["--comment-id", "0", ISSUE, "-"],
+        vec!["--comment-id", "abc", ISSUE, "-"],
+        vec!["--comment-id"],
+        vec!["--comment-id", "801", ISSUE, "-", "agent-note"],
+        vec!["--create", "--comment-id", "801", ISSUE, "-"],
+    ] {
+        run(&[], &opts, 1);
+    }
+}

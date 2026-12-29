@@ -1,0 +1,32 @@
+Za mě je to skoro hotové, ale zatím to nejde nasadit. Sloučení blokuje jeden bod z kontroly kódu níž: export objednávek zahrne i smazané objednávky.
+
+{expand:✅ Akceptační kritéria}
+Prošel jsem si změnu znovu na stejné verzi a pustil kontrolu kvality i pokrytí testy na změněném kódu, obojí prošlo.
+Všechna kritéria kód splňuje. Jednu odchylku od kritéria 2 schválila Jana 24. 11.
+{expand}
+{expand:⚠️ Nálezy z kontroly kódu}
+Celou změnu si můžeš projít tady: [kód změny na GitHubu|https://github.com/o/r/pull/7/files]
+Nový problém jsem nenašel, pořád platí tenhle bod z minulé kontroly:
+* 🔴 {color:#ae2e24}*(bug):*{color} Blokuje sloučení: export zahrne i smazané objednávky. [Zobrazit v kódu →|https://github.com/o/r/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/src/Export/OrderExport.php#L117]
+  *Jak opravit:* export musí smazané objednávky vynechat, smazaná objednávka pak v souboru nebude.
+  *Opravit v tomhle ticketu:* oprava je rychlá a navazující úkol nenavrhuji.
+{expand}
+{expand:⚠️ Testovací scénáře}
+Pro testera a pro agenta interaktivního testování. Potřeba je účet s několika objednávkami, z nichž jedna je smazaná. U každého scénáře je výsledek interaktivního testu.
+# {color:#946f00}*⚠️ Export vynechá smazané objednávky.*{color} {color:#946f00}(lokálně: ano){color}
+  *Předpoklad:* Účet se dvěma objednávkami, jedna je smazaná.
+  *Kroky:* Otevřít seznam objednávek a spustit export.
+  *Očekávaný výsledek:* Soubor obsahuje jen aktivní objednávku.
+  *Výsledek testu:* interaktivní test neproběhl, scénář není ověřený.
+# {color:#216e4e}*✅ Export aktivních objednávek se stáhne.*{color} {color:#216e4e}(lokálně: ano){color}
+  *Předpoklad:* Účet s jednou aktivní objednávkou.
+  *Kroky:* Spustit export ze seznamu objednávek.
+  *Očekávaný výsledek:* Stáhne se soubor s jednou objednávkou.
+  *Výsledek testu:* prošlo, soubor se stáhl a obsahoval jednu objednávku.
+{expand}
+{expand:Co se změnilo a co to ovlivní}
+* Export objednávek dřív zahrnoval i smazané objednávky, teď je vynechá.
+{expand}
+{expand:Technická značka pro AI agenty}
+{agent-marker}
+{expand}

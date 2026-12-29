@@ -411,3 +411,290 @@ fn jira_downloads_use_fresh_private_directories_and_keep_source_references() {
         "left behind"
     );
 }
+
+#[test]
+fn jira_merge_plan_checks_ownership_replies_and_partial_threads() {
+    let l = Loader::new();
+    l.write(
+        "search",
+        &json!({"issues":[{"fields":{"assignee":{"accountId":"acc-agent"}}}]}),
+    );
+    let marker = "_cr-comment:actor=58a95c78e3beee83_";
+    let review = |id, text: &str| {
+        let mut c = comment(id, "Agent", "acc-agent", "");
+        c["body"] = doc(json!([paragraph(text)]));
+        c
+    };
+    let run = |rows: Vec<Value>, complete: bool| {
+        let mut view = issue();
+        view["fields"]["comment"] = json!({"comments":rows,"total":rows.len(),"startAt":0});
+        l.write("view", &view);
+        if complete {
+            let mut list = rows;
+            for c in &mut list {
+                c.as_object_mut().unwrap().remove("visibility");
+                c["author"].as_object_mut().unwrap().remove("accountId");
+            }
+            l.write("comments", &json!({"comments":list}));
+        } else {
+            fs::remove_file(l.0.path().join("comments")).unwrap();
+        }
+        let out = l
+            .command()
+            .args(["merge-plan", "skills", "plan", KEY])
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(if complete { 0 } else { 5 }),
+            "{out:?}"
+        );
+        json(&out.stdout)
+    };
+    let first = review(10001, &format!("Round 1: 3 findings. {marker}"));
+    let last = review(10003, &format!("Round 3: 0 findings. {marker}"));
+    let mut copied = review(10002, &format!("Round 2: copied. {marker}"));
+    copied["author"]["accountId"] = json!("acc-other");
+    let mut hidden = review(10004, &format!("Internal only. {marker}"));
+    hidden["visibility"] = json!({"type":"role","value":"Developers"});
+    let plan = run(vec![first.clone(), copied, last.clone(), hidden], true);
+    assert_eq!(plan["tracker"], "jira");
+    for (n, class) in ["review", "other", "review", "other"].iter().enumerate() {
+        assert_eq!(plan["comments"][n]["class"], *class, "{plan}");
+    }
+    assert_eq!(plan["carrier"], "10003");
+    assert_eq!(plan["delete"], json!(["10001"]));
+    for prefix in ["", "🤖 "] {
+        let summary = review(10002, &format!("\n{prefix}AI Olympus · A model summary."));
+        let plan = run(vec![first.clone(), summary, last.clone()], true);
+        assert_eq!(plan["comments"][1]["class"], "other");
+        for key in ["operatorCandidates", "delete"] {
+            assert!(!plan[key].as_array().unwrap().contains(&json!("10002")));
+        }
+    }
+    let second = review(10002, &format!("Second review. {marker}"));
+    let reply = review(
+        10003,
+        "AI Olympus · My reply to https://example.atlassian.net/browse/ACME-1234?focusedCommentId=10001",
+    );
+    let plan = run(vec![first.clone(), second, reply], true);
+    assert_eq!(plan["comments"][2]["class"], "other");
+    assert_eq!(plan["comments"][0]["reply"], true);
+    assert!(!plan["delete"].as_array().unwrap().contains(&json!("10001")));
+    let mut edited = first.clone();
+    edited["body"] = doc(json!([
+        paragraph("Round 1: 3 findings."),
+        paragraph("Decision: keep the limit."),
+        paragraph(&format!("{marker} lines=04786c35"))
+    ]));
+    let plan = run(vec![edited, last.clone()], true);
+    assert_eq!(
+        plan["comments"][0]["operatorLines"],
+        json!(["Decision: keep the limit."])
+    );
+    assert_eq!(plan["comments"][1]["operatorLines"], json!([]));
+    assert_eq!(plan["delete"], json!(["10001"]));
+    let stopped = run(vec![first, last], false);
+    assert!(
+        stopped["stop"]
+            .as_str()
+            .unwrap()
+            .contains("shorter than the thread")
+    );
+    assert_eq!(stopped["merge"], json!([]));
+    assert_eq!(stopped["delete"], json!([]));
+}
+#[test]
+fn jira_rechecks_replies_accounts_and_operator_edits_before_deleting() {
+    let loader = Loader::new();
+    let dir = loader.0.path();
+    let marker = "_cr-comment:actor=58a95c78e3beee83_";
+    let make = |id, account: &str, lines: &[&str]| {
+        let mut c = comment(id, "Agent", account, "");
+        c["body"] = doc(Value::Array(
+            lines.iter().map(|line| paragraph(line)).collect(),
+        ));
+        c
+    };
+    let first = make(10001, "acc-agent", &["Round 1: the limit is 2 MB.", marker]);
+    let last = make(10003, "acc-agent", &["Round 2: merged.", marker]);
+    let run = |rows: &[Value], mode: &str, exit| {
+        let total = rows.len() + usize::from(mode == "hidden");
+        loader.write(
+            "view",
+            &json!({"key":KEY,"fields":{"comment":{"comments":rows,"total":total}}}),
+        );
+        loader.write(
+            "after",
+            &json!({"key":KEY,"fields":{"comment":{"comments":&rows[1..],"total":rows.len()-1}}}),
+        );
+        let account = if mode == "missing" {
+            json!([])
+        } else {
+            json!({"issues":[{"fields":{"assignee":{"accountId":"acc-agent"}}}]})
+        };
+        loader.write("search", &account);
+        fs::write(dir.join("deleted"), "").unwrap();
+        fs::write(dir.join("calls"), "").unwrap();
+        let id = if mode == "same" { "10003" } else { "10001" };
+        let out = loader
+            .command()
+            .arg("delete-comment")
+            .arg(root().join("skills"))
+            .args(["--", "jira", "--review-merge", KEY, id, "10003"])
+            .output()
+            .unwrap();
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(exit),
+            "{mode} {rows:?} {out:?} {calls}"
+        );
+        assert_eq!(calls.contains("comment delete"), exit == 0);
+        assert_eq!(
+            fs::read_to_string(dir.join("deleted")).unwrap(),
+            if exit == 0 { "10001" } else { "" }
+        );
+        if exit == 0 {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("deleted id=10001"));
+        }
+        if mode == "hidden" {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("embeds fewer comments"));
+        }
+    };
+    let other = make(10002, "acc-other", &["Thanks, I will check it tomorrow."]);
+    run(&[first.clone(), other, last.clone()], "ok", 0);
+    for (mode, exit) in [("hidden", 3), ("same", 4), ("missing", 3)] {
+        run(&[first.clone(), last.clone()], mode, exit);
+    }
+    let copied = make(10001, "acc-other", &["Copied.", marker]);
+    run(&[copied.clone(), last.clone()], "copied", 4);
+    run(
+        &[copied, make(10003, "acc-other", &["Merged.", marker])],
+        "both copied",
+        4,
+    );
+    run(
+        &[first.clone(), make(10003, "acc-agent", &["A plain note."])],
+        "missing marker",
+        4,
+    );
+    run(
+        &[
+            make(
+                10001,
+                "acc-agent",
+                &[
+                    "Round 1.",
+                    marker,
+                    "_merge-readiness:actor=abcdef0123456789_",
+                ],
+            ),
+            last.clone(),
+        ],
+        "other marker",
+        4,
+    );
+    let url = "https://example.atlassian.net/browse/ACME-1234?focusedCommentId=10001";
+    let byline = make(
+        10002,
+        "acc-agent",
+        &[&format!("AI Olympus · My reply to {url}")],
+    );
+    let quote = make(10002, "acc-other", &["Round 1: the limit is 2 MB. Why?"]);
+    for mid in [byline, quote] {
+        run(&[first.clone(), mid, last.clone()], "reply", 4);
+    }
+    for node in [
+        json!({"type":"mention","attrs":{"id":"acc-agent","text":"@Agent"}}),
+        json!({"type":"inlineCard","attrs":{"url":url}}),
+        json!({"type":"blockCard","attrs":{"url":url}}),
+        json!({"type":"text","text":"this finding","marks":[{"type":"link","attrs":{"href":url}}]}),
+    ] {
+        let mut reply = make(10002, "acc-other", &["please look again."]);
+        reply["body"]["content"][0]["content"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, node);
+        run(&[first.clone(), reply, last.clone()], "linked", 4);
+    }
+    let line = "Decision: keep the 2 MB limit.";
+    let marked = |mut c: Value| {
+        let tail = c["body"]["content"]
+            .as_array_mut()
+            .unwrap()
+            .last_mut()
+            .unwrap();
+        tail["content"][0]["marks"] = json!([{"type":"em"}]);
+        c
+    };
+    let edited = marked(make(
+        10001,
+        "acc-agent",
+        &[
+            "Round 1: the limit is 2 MB.",
+            line,
+            "cr-comment:actor=58a95c78e3beee83 lines=1c281f44",
+        ],
+    ));
+    for (text, exit) in [(line, 0), ("", 4), ("The operator kept the limit.", 4)] {
+        let mut lines = vec!["Round 2: merged."];
+        if !text.is_empty() {
+            lines.push(text);
+        }
+        lines.push(marker.trim_matches('_'));
+        run(
+            &[edited.clone(), marked(make(10003, "acc-agent", &lines))],
+            "edited",
+            exit,
+        );
+    }
+}
+#[test]
+fn jira_rechecks_explicit_update_targets() {
+    let l = Loader::new();
+    let dir = l.0.path();
+    l.write(
+        "search",
+        &json!({"issues":[{"fields":{"assignee":{"accountId":"acc-agent"}}}]}),
+    );
+    let mut rows = Vec::new();
+    for (id, account) in [
+        (10001, "acc-agent"),
+        (10002, "acc-other"),
+        (10003, "acc-agent"),
+        (10004, "acc-agent"),
+    ] {
+        let mut c = comment(id, "Agent", account, "");
+        let mut lines = vec![paragraph("Previous")];
+        if id != 10004 {
+            lines.push(paragraph("_cr-comment:actor=58a95c78e3beee83_"));
+        }
+        c["body"] = doc(json!(lines));
+        rows.push(c);
+    }
+    l.write(
+        "view",
+        &json!({"key":KEY,"fields":{"comment":{"comments":rows,"total":4}}}),
+    );
+    for (id, exit) in [("10002", 3), ("10004", 3), ("10099", 3), ("10001", 0)] {
+        fs::write(dir.join("calls"), "").unwrap();
+        let out = invoke(
+            l.command()
+                .args(["jira-upsert", "--comment-id", id, KEY, "-"]),
+            b"h2. Current state\n\nMerged.\n",
+        );
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{id} {out:?} {calls}");
+        assert_eq!(calls.contains("comment update"), exit == 0);
+        assert_eq!(dir.join("updated").exists(), exit == 0);
+        if exit == 0 {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("action=updated id=10001"));
+            let payload = fs::read_to_string(dir.join("updated")).unwrap();
+            assert!(
+                payload.contains("Merged.")
+                    && payload.contains("cr-comment:actor=58a95c78e3beee83")
+            );
+        }
+    }
+}

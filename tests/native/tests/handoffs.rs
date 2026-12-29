@@ -1047,3 +1047,6 @@ fn profile_restore_respects_local_edits_before_recreating_missing_files() {
     assert_eq!(fs::read(&missing).unwrap(), april);
     assert_eq!(json(&success(run(&["--check"])))["created"], 0);
 }
+
+#[path = "handoffs/jira_shape.rs"]
+mod jira_shape;
