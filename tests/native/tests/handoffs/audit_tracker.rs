@@ -421,3 +421,45 @@ fn jira_cleanup_requires_ownership_and_readback_of_protected_comments() {
         }
     }
 }
+
+#[test]
+fn krang_triages_a_repeated_issue_once_with_one_audit_entry() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let local = tracker_tools(dir);
+    fs::copy(bin("ai-team"), local.join("ai-team")).unwrap();
+    let tools = dir.join(".local/share/ai-olympus/bin");
+    fs::create_dir_all(&tools).unwrap();
+    fs::copy(
+        std::env::home_dir()
+            .unwrap()
+            .join(".local/share/ai-olympus/bin/ai-agent-router"),
+        tools.join("ai-agent-router"),
+    )
+    .unwrap();
+    let file = dir.join("issue.audit");
+    fs::write(&file, "").unwrap();
+    let out = Command::new(bin("ai-team"))
+        .env_clear()
+        .env("PATH", local)
+        .env("HOME", dir)
+        .env("OUTCOME", "triage")
+        .env("AUDIT_TRAIL_ROLE", "krang")
+        .env("AUDIT_TRAIL_FILE", &file)
+        .current_dir(dir)
+        .arg("assign-priorities")
+        .arg(root().join("skills/github-issue-triage/SKILL.md"))
+        .args(["--issue", "11", "--issue", "11"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let log = fs::read_to_string(file).unwrap();
+    let edits = fs::read_to_string(dir.join("edits")).unwrap();
+    assert_eq!(
+        edits,
+        "issue edit 11 --add-label bug --add-label priority: high --add-label effort: small\n"
+    );
+    assert_eq!(log.lines().count(), 1, "{log}");
+    assert!(log.starts_with("krang|"), "{log}");
+    assert!(log.trim_end().ends_with("|external-write|gh issue edit 11 +label bug +label priority: high +label effort: small|ok (exit 0)"),"{log}");
+}

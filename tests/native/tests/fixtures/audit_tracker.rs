@@ -8,6 +8,32 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let command = args.join(" ");
     let mode = env::var("OUTCOME").unwrap();
+    if mode == "triage" {
+        match command.as_str() {
+            "repo view --json nameWithOwner --jq .nameWithOwner" => println!("o/r"),
+            "label list --limit 1000 --json name --jq .[].name" => {
+                println!("bug\npriority: high\neffort: small\neffort: medium\neffort: large")
+            }
+            "issue view 11 --json number,title,body,labels,state" => println!(
+                r#"{{"number":11,"title":"fix: correct typo","body":"Correct a typo in README.md","labels":[],"state":"OPEN"}}"#
+            ),
+            _ if command.starts_with("issue edit 11 ") => {
+                use std::io::Write;
+                writeln!(
+                    fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("edits")
+                        .unwrap(),
+                    "{command}"
+                )
+                .unwrap();
+            }
+            _ => panic!("unexpected triage call {command}"),
+        }
+        return;
+    }
+
     if env::args().next().unwrap().ends_with("acli") {
         use std::io::Write;
         writeln!(
