@@ -211,72 +211,8 @@ fn krang_requires_consistent_events_and_fresh_proof() {
     assert_eq!(totals["legacy_summaries"]["all"]["completions"], 1);
 }
 
-#[test]
-fn gate_requires_private_proof_and_respects_empty_fresh_list() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("project");
-    let home = temp.path().join("home");
-    fs::create_dir(&dir).unwrap();
-    fs::create_dir_all(home.join(".local/bin")).unwrap();
-    for name in ["ai-quality-gate", "ai-agent-policy"] {
-        symlink(bin(name), home.join(".local/bin").join(name)).unwrap();
-    }
-    let gate = std::env::home_dir()
-        .unwrap()
-        .join(".local/share/ai-olympus/bin/ai-quality-gate");
-    let run = |args: &[&str]| {
-        Command::new(&gate)
-            .current_dir(&dir)
-            .env("HOME", &home)
-            .env("AI_OLYMPUS_LOCK_DIR", temp.path().join("locks"))
-            .args(args)
-            .output()
-            .unwrap()
-    };
-    let g = |args: &[&str]| git(&dir, args);
-    g(&["init", "-q"]);
-    fs::write(dir.join(".gitignore"), "/.claude/run/\n").unwrap();
-    let manifest = |fresh: Value| {
-        fs::write(
-            dir.join("composer.json"),
-            json!({"extra":{"ai-olympus":{"gate":["make --version"],"gate-fresh":fresh}}})
-                .to_string(),
-        )
-        .unwrap();
-        g(&["add", "composer.json", ".gitignore"]);
-        g(&["commit", "-qm", "manifest"]);
-        g(&["update-ref", "refs/remotes/origin/master", "HEAD"]);
-        g(&[
-            "symbolic-ref",
-            "refs/remotes/origin/HEAD",
-            "refs/remotes/origin/master",
-        ]);
-    };
-    manifest(json!(["make --version"]));
-    let result = json(&success(run(&["olympus-run", "--tier", "full"])));
-    let record = dir.join(result["record"].as_str().unwrap());
-    assert_eq!(
-        json(&fs::read(record).unwrap())["quality_gate"],
-        "ai-quality-gate"
-    );
-    let verify = || {
-        run(&[
-            "olympus-verify",
-            "--tier",
-            "full",
-            &g(&["rev-parse", "HEAD"]),
-        ])
-    };
-    assert_eq!(json(&success(verify()))["status"], "valid");
-    fs::rename(home.join(".ai-quality-gate"), temp.path().join("old-store")).unwrap();
-    let stale = verify();
-    assert!(!stale.status.success());
-    assert_eq!(json(&stale.stdout)["status"], "stale");
-    manifest(json!([]));
-    let empty = json(&success(run(&["olympus-run", "--tier", "full"])));
-    assert_eq!(empty["status"], "passed");
-    assert_eq!(empty["fresh"], json!([]));
-}
+#[path = "handoffs/gate.rs"]
+mod gate;
 #[path = "handoffs/policy.rs"]
 mod policy;
 
