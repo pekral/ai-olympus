@@ -67,6 +67,11 @@ fn render_record(walk: &Value, findings: &Value, record: &str) -> Result<String,
     }
     assert_eq!(fs::read_to_string(path.join("writes")).unwrap(), "POST\n");
     let request = json(&fs::read(path.join("legacy-request.json")).unwrap());
+    assert_eq!(
+        request["commit_id"],
+        "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    );
+    assert_eq!(request["event"], "COMMENT");
     assert!(request.get("comments").is_none());
     let body = request["body"].as_str().unwrap();
     assert!(!body.contains("cr-inline"));
@@ -86,6 +91,69 @@ fn golden(name: &str) -> String {
     fs::read_to_string(fixtures().join(name)).unwrap()
 }
 
+#[test]
+fn legacy_publication_checks_markers_and_keeps_internal_fields_out_of_the_body() {
+    let (walk, mut findings) = inputs();
+    for key in [
+        "title",
+        "rule",
+        "problem",
+        "impact",
+        "fix",
+        "existing",
+        "follow_up_reason",
+        "suggestion",
+    ] {
+        let mut bad = findings.clone();
+        let i = if key == "existing" || key == "follow_up_reason" {
+            2
+        } else {
+            0
+        };
+        if key == "follow_up_reason" {
+            bad[i]["decision"] = json!("follow-up");
+        }
+        if key == "existing" {
+            bad[i]["kind"] = json!("dry");
+        }
+        bad[i][key] = json!("src/<!--cr-inline:actor=bot-->:1");
+        assert!(render(&walk, &bad).is_err(), "{key}");
+    }
+    for key in [
+        "rule",
+        "provenance",
+        "expected_behavior",
+        "test_hint",
+        "answered",
+    ] {
+        findings[0][key] = json!("internal-only");
+    }
+    findings[0]["raised_by"] = json!("leonardo");
+    findings[2]["level"] = json!("Medium");
+    findings[2]["fix"] = Value::Null;
+    findings[2]["kind"] = json!("dry");
+    findings[2]["existing"] = json!("app/Support/RateLimit/DailyQuota.php:12");
+    let body = render(&walk, &findings).unwrap();
+    let comments = actionable(&body);
+    for name in [
+        "Rule",
+        "Provenance",
+        "Answered",
+        "Raised by",
+        "Level",
+        "Evidence",
+        "Expected behavior",
+        "Test hint",
+        "Impact",
+        "Suggested fix",
+        "suggestion",
+        "Problem",
+    ] {
+        assert!(!comments.contains(&format!("**{name}:**")));
+    }
+    assert!(!comments.contains("internal-only"));
+    assert!(comments.contains("Use the existing implementation in <code>app/Support/RateLimit/DailyQuota.php&#58;12</code> instead of repeating the logic."),"{comments}");
+}
 #[test]
 fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {
     let (walk, findings) = inputs();
