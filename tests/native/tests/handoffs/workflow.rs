@@ -1,6 +1,61 @@
 use super::*;
 
 #[test]
+fn the_installed_route_scenarios_cover_escalation_and_deterministic_stages() {
+    let output = success(
+        Command::new(bin("ai-team"))
+            .arg("verify-routes")
+            .output()
+            .unwrap(),
+    );
+    let proof = String::from_utf8(output).unwrap();
+    assert_eq!(
+        proof
+            .lines()
+            .filter(|line| line.starts_with("ok    "))
+            .count(),
+        34
+    );
+    for phrase in [
+        "FAST runs one agent and validates deterministically",
+        "STANDARD adds the review at the default model tier",
+        "CRITICAL escalates the model and validates before review",
+        "CRITICAL with a security question analyses first",
+        "runtime acceptance adds raphael on CRITICAL",
+        "runtime acceptance adds raphael on FAST",
+        "runtime acceptance adds raphael on STANDARD",
+        "--thorough runs the full pipeline over a FAST verdict",
+        "no tracker means no reporting stage to run",
+        "FAST escalated to STANDARD owes the review",
+        "FAST escalated to CRITICAL owes both validations and the review",
+        "a tier cannot be lowered by re-classification",
+        "an escalation never replays the acceptance pass",
+        "deterministic_validation",
+        "deterministic_classification",
+        "deterministic_reporting",
+    ] {
+        assert!(proof.contains(phrase), "{phrase}");
+    }
+}
+
+#[test]
+fn deterministic_handoffs_use_installed_tools_in_ci() {
+    let guide = read("AGENTS.md");
+    assert!(guide.contains("Deterministic work is not an LLM's job."));
+    assert!(guide.contains("a green verdict needs no session"));
+    let ci = read(".github/workflows/pr.yml");
+    assert!(
+        ci.contains("cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs")
+    );
+    assert!(ci.contains("rustc --edition 2024 --test tests/Installer/planning.rs"));
+    let manifest = read("composer.json");
+    for name in ["memory-read", "run-gate", "verify-gate"] {
+        let old = format!("commands/_shared/{name}.sh");
+        assert!(!root().join(&old).try_exists().unwrap() && !manifest.contains(&old));
+    }
+}
+
+#[test]
 fn emergency_routing_preserves_the_tier_validation_and_reviewer() {
     let verified = success(
         Command::new(bin("ai-team"))
