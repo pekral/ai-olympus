@@ -435,8 +435,27 @@ fn fast_checks_refuse_bad_refs_and_pass_each_selected_path_as_one_argument() {
 
 #[test]
 fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
+    verify_candidate(json!({}), "no", true);
+}
+
+#[test]
+fn low_risk_merge_requires_both_manifest_settings_and_verified_coverage() {
+    verify_candidate(json!({"merge":{"low-risk-path":true}}), "no", false);
+    verify_candidate(
+        json!({"risk":{"critical-paths":["private/**"]}}),
+        "no",
+        false,
+    );
+    verify_candidate(
+        json!({"merge":{"low-risk-path":true},"risk":{"critical-paths":["private/**"]}}),
+        "yes",
+        false,
+    );
+}
+
+fn verify_candidate(manifest: Value, expected: &str, observe_outcome: bool) {
     let p = Project::new();
-    p.commit(json!({}));
+    p.commit(manifest);
     let repo = &p.dir;
     let base = git(repo, &["rev-parse", "HEAD"]);
     fs::create_dir(repo.join("src")).unwrap();
@@ -466,7 +485,7 @@ fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
             &format!("{base}...{head}"),
         ],
     ) + "\n";
-    let classify = || {
+    let classify = |coverage: &str| {
         String::from_utf8(success(super::common::invoke(
             Command::new(tools.join("ai-agent-router"))
                 .current_dir(repo)
@@ -481,7 +500,7 @@ fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
                     "--diff",
                     "-",
                     "--coverage",
-                    "ok",
+                    coverage,
                     "--gate",
                     "green",
                 ]),
@@ -489,8 +508,18 @@ fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
         )))
         .unwrap()
     };
-    let before = classify();
-    assert!(before.lines().any(|v| v == "low-risk-merge=no"), "{before}");
+    let before = classify("ok");
+    assert!(
+        before
+            .lines()
+            .any(|line| line == format!("low-risk-merge={expected}")),
+        "{before}"
+    );
+    let gap = classify("gap");
+    assert!(gap.lines().any(|line| line == "low-risk-merge=no"), "{gap}");
+    if !observe_outcome {
+        return;
+    }
     let candidate = before
         .lines()
         .find_map(|s| s.strip_prefix("low-risk-observation="))
@@ -527,5 +556,5 @@ fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
         observe("summary", &[]),
         json!({"records":1,"candidates":1,"misses":1,"pending":0,"unknown":0})
     );
-    assert_eq!(classify(), before);
+    assert_eq!(classify("ok"), before);
 }
