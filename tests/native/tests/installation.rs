@@ -190,6 +190,33 @@ fn catalog_counts_installed_skills_and_lists_infrastructure_guidance() {
 }
 
 #[test]
+fn the_host_documents_the_low_risk_path_without_enabling_it() {
+    assert!(
+        read("skills/code-review/references/oversized-review.md").contains("ai-team review-size")
+    );
+    assert!(read("skills/code-review/references/restriction-impact.md").contains("pilot cohort"));
+    let instructions = read("docs/installation.md");
+    assert!(instructions.contains("| `merge.low-risk-path` |"));
+    assert!(instructions.contains("The low-risk merge path needs at least one."));
+    assert!(!read("composer.json").contains("low-risk-path"));
+    let config = read("skill-checker.yaml");
+    let limit: usize = config
+        .split_once("QUALITY_BODY_TOKENS: {max:")
+        .unwrap()
+        .1
+        .trim_start()
+        .split_once('}')
+        .unwrap()
+        .0
+        .trim()
+        .parse()
+        .unwrap();
+    let skill = read("skills/merge-github-pr/SKILL.md");
+    let body = skill.splitn(3, "---").nth(2).unwrap();
+    assert!(body.chars().count().div_ceil(4) < limit);
+}
+
+#[test]
 fn issue_forms_keep_choices_and_private_reporting_routes() {
     for name in ["bug_report.yml", "feature_request.yml"] {
         let form = read(&format!(".github/ISSUE_TEMPLATE/{name}"));
