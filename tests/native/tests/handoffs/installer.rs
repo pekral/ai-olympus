@@ -103,6 +103,60 @@ fn installed_proposal_analysis_reaches_the_private_finding_rule() {
 }
 
 #[test]
+fn installed_on_demand_sections_have_their_owners() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (client, agents, commands) in [
+        (".claude", "agents", "command-support"),
+        (".codex", "agent-instructions", "commands"),
+    ] {
+        let root = dir.join(client);
+        let includes = root.join(commands).join("_shared/orchestration");
+        for name in [
+            "context-retrieval.inc",
+            "critical-pre-review-validation.inc",
+            "fast-run.inc",
+            "feedback-analysis-mode.inc",
+            "hotfix-routing.inc",
+            "implementation-blocked.inc",
+            "merge-request.inc",
+            "multi-source-planning.inc",
+            "post-convergence-skip.inc",
+            "pre-implementation-routing.inc",
+            "reporting-exceptions.inc",
+            "review-only-mode.inc",
+            "security-findings-outside-assignment.inc",
+        ] {
+            assert!(includes.join(name).is_file(), "{client}/{name}");
+        }
+        let review = fs::read_to_string(includes.join("review-only-mode.inc")).unwrap();
+        assert!(review.contains("ai-review-engine report-mode"));
+        for name in [
+            "hotfix-review.md",
+            "product-documentation.md",
+            "publishing-cases.md",
+            "review-rounds.md",
+            "several-pull-requests.md",
+        ] {
+            assert!(
+                root.join("rules/code-review").join(name).is_file(),
+                "{client}/{name}"
+            );
+        }
+        let casey = fs::read_to_string(root.join(agents).join("casey.md")).unwrap();
+        let db = fs::read_to_string(includes.join("review-lenses-database.inc")).unwrap();
+        assert!(db.contains("Database report — advisory analysis"));
+        assert_eq!(
+            casey
+                .matches("review-lenses-database.inc` *Database report — advisory analysis*")
+                .count(),
+            3
+        );
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();

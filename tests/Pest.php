@@ -378,54 +378,6 @@ function codeReviewRuleFiles(): array
 }
 
 /**
- * The globs a rule declares under `paths:`, in declaration order, or an empty list when the rule
- * carries no `paths:` key and is therefore always-on.
- *
- * @return array<int, string>
- */
-function ruleScopingGlobs(string $path): array
-{
-    $globs = [];
-    $inPathsList = false;
-
-    foreach (explode("\n", ruleExtensionFrontmatter($path)) as $line) {
-        if ($line === 'paths:') {
-            $inPathsList = true;
-
-            continue;
-        }
-
-        if (!$inPathsList) {
-            continue;
-        }
-
-        if (preg_match('#^  - "(.+)"$#', $line, $matches) !== 1) {
-            break;
-        }
-
-        $globs[] = $matches[1];
-    }
-
-    return $globs;
-}
-
-/**
- * Returns a rule file's YAML frontmatter, or an empty string when it carries none.
- */
-function ruleExtensionFrontmatter(string $path): string
-{
-    $lines = explode("\n", (string) file_get_contents($path));
-
-    if (($lines[0] ?? null) !== '---') {
-        return '';
-    }
-
-    $closing = array_search('---', array_slice($lines, 1), strict: true);
-
-    return $closing === false ? '' : implode("\n", array_slice($lines, 1, (int) $closing));
-}
-
-/**
  * The effective text a package file applies: its own text, plus the shared file it delegates to,
  * for every package file that references a shared source instead of restating it. Any other file
  * is returned unchanged. The path may be package-relative or absolute, because the guards that
