@@ -222,7 +222,7 @@ test('the four rules scoped in issue #274 keep byte-identical bodies below the f
         // walk was removed. Re-baselined once more: the >4-parameter rule's exemption list was an
         // absolute that could not accommodate a second category, so it now names exactly two —
         // the signature fixed outside the project, and the data carrier's own constructor, whose
-        // prescribed fix was circular. `tests/Installer/DtoConstructorParamExemptionTest.php`
+        // prescribed fix was circular. `ai-team/tests/profile_content.rs`
         // pins the new wording.
         // Re-baselined: `## Structure` gained the size ratchet — a file already over the
         // threshold must not gain net lines — and the file gained `## Time`, the

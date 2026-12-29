@@ -1,0 +1,483 @@
+use super::*;
+use std::path::Path;
+
+pub(super) fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("composer.json"), "{}\n").unwrap();
+    dir
+}
+
+pub(super) fn run_install(dir: &Path, home: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(bin("ai-team"))
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .current_dir(dir)
+        .arg("olympus-cli")
+        .arg(root())
+        .arg("install")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+pub(super) fn install(dir: &Path, args: &[&str]) -> String {
+    let output = run_install(dir, dir, args);
+    String::from_utf8(success(output)).unwrap()
+}
+
+#[test]
+fn installer_keeps_the_queue_selector_runnable() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    let command =
+        fs::read_to_string(dir.join(".codex/commands/_shared/orchestration/merge-next-issue.inc"))
+            .unwrap();
+    assert!(command.contains("~/.local/bin/ai-team queue select"));
+    let out = success(
+        Command::new(bin("ai-team"))
+            .current_dir(dir)
+            .args(["queue", "select", "--self-test"])
+            .output()
+            .unwrap(),
+    );
+    assert!(
+        String::from_utf8(out)
+            .unwrap()
+            .contains("ok: selected oldest unclaimed issue and reported empty queue")
+    );
+}
+
+#[test]
+fn linked_checkouts_share_one_batch_reservation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["commit", "--allow-empty", "-qm", "initial"]);
+    for name in ["first", "second"] {
+        git(&dir, &["worktree", "add", "--detach", name, "HEAD"]);
+    }
+    let first = dir.join("first");
+    let second = dir.join("second");
+    let list = git(&second, &["worktree", "list", "--porcelain"]);
+    assert_eq!(
+        list.lines().next().unwrap(),
+        format!("worktree {}", dir.display())
+    );
+    let path = dir.join(".claude/worktrees/agent-batch-gh-837-krang");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let name = path.to_str().unwrap();
+    git(&first, &["worktree", "add", "--detach", name, "HEAD"]);
+    git(
+        &first,
+        &[
+            "worktree",
+            "lock",
+            "--reason",
+            "pid 1 agent krang slug gh-837",
+            name,
+        ],
+    );
+    let conflict = Command::new("git")
+        .current_dir(&second)
+        .env("LC_ALL", "C")
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+            name,
+            "HEAD",
+        ])
+        .output()
+        .unwrap();
+    assert!(!conflict.status.success());
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("already exists"));
+}
+
+#[test]
+fn defaults_preserve_composer_formatting_and_do_not_grant_permissions() {
+    let tmp = project();
+    let dir = tmp.path();
+    let composer = dir.join("composer.json");
+    let before = "{\n  \"name\": \"acme/app\",\n  \"extra\": {\n    \"ai-olympus\": {\n      \"voice\": \"technical\"\n    }\n  }\n}\n";
+    fs::write(&composer, before).unwrap();
+    fs::write(dir.join("composer.lock"), r#"{"content-hash":"old"}"#).unwrap();
+    let result = install(dir, &[]);
+    for setting in [
+        "Allowed bundled-script permission",
+        "Disabled AI co-author attribution",
+        "Allowed subagent file writes",
+        "Denied outbound-network Bash commands",
+    ] {
+        assert!(!result.contains(setting));
+    }
+    for file in [".claude/settings.json", ".claude/settings.local.json"] {
+        assert!(!dir.join(file).try_exists().unwrap());
+    }
+    assert!(result.contains("Added \"helper-agents\": true to extra.ai-olympus"));
+    assert!(result.contains("composer.lock is now out of date"));
+    assert_eq!(
+        fs::read_to_string(composer).unwrap(),
+        before.replace(
+            "\"technical\"",
+            "\"technical\",\n      \"helper-agents\": true"
+        )
+    );
+}
+
+#[test]
+fn settings_migrate_only_owned_permissions_and_repeat_without_changes() {
+    let tmp = project();
+    let dir = tmp.path();
+    fs::create_dir(dir.join(".claude")).unwrap();
+    let home = dir.join(".claude/settings.json");
+    let local = dir.join(".claude/settings.local.json");
+    fs::write(&home,r#"{"theme":"dark","includeCoAuthoredBy":true,"permissions":{"allow":["Bash(git:*)","Bash(*skills/code-review-github/scripts/load-issue.sh *)","Bash(*skills/code-review-jira/scripts/load-issue.sh *)"]}}"#).unwrap();
+    fs::write(&local,r#"{"foreign":{},"permissions":{"allow":["Bash(status:*)"],"deny":["Bash(rm:*)"]},"hooks":{"PreToolUse":[{"hooks":[{"command":"/project/vendor/bin/agent-skills bash-guard"},{"command":"project-guard bash-guard"}]}]}}"#).unwrap();
+    let args = [
+        "--allow-bundled-scripts",
+        "--disable-co-author-attribution",
+        "--allow-subagent-writes",
+        "--deny-network-bash",
+    ];
+    let result = install(dir, &args);
+    let updates = [
+        "Allowed 2 bundled-script permission(s)",
+        "Allowed subagent file writes",
+        "Denied outbound-network Bash commands",
+        "Removed 1 orphaned hook handler(s)",
+    ];
+    assert!(!result.contains("Disabled AI co-author attribution"));
+    for note in updates {
+        assert!(result.contains(note), "{result}");
+    }
+    let h = fs::read(&home).unwrap();
+    let l = fs::read(&local).unwrap();
+    let global = json(&h);
+    let settings = json(&l);
+    assert_eq!(global["theme"], "dark");
+    assert_eq!(global["includeCoAuthoredBy"], true);
+    assert_eq!(
+        global["permissions"]["allow"],
+        json!([
+            "Bash(git:*)",
+            "Bash(~/.local/bin/ai-team github-load *)",
+            "Bash(~/.local/bin/ai-team jira-load *)"
+        ])
+    );
+    assert_eq!(settings["foreign"], json!({}));
+    let allow = &settings["permissions"]["allow"];
+    assert!(allow[0].as_str().unwrap().starts_with("Edit(/"));
+    assert!(allow[1].as_str().unwrap().starts_with("Write(/"));
+    assert_eq!(allow[2], "Bash(status:*)");
+    assert_eq!(settings["permissions"]["deny"][0], "Bash(rm:*)");
+    assert_eq!(
+        settings["hooks"]["PreToolUse"][0]["hooks"],
+        json!([{"command":"project-guard bash-guard"}])
+    );
+    let second = install(dir, &args);
+    for note in updates {
+        assert!(!second.contains(note));
+    }
+    assert!(!second.contains("orphaned hook handler"));
+    assert_eq!(fs::read(home).unwrap(), h);
+    assert_eq!(fs::read(local).unwrap(), l);
+}
+
+fn count(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|item| {
+            let entry = item.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                count(&entry.path())
+            } else {
+                1
+            }
+        })
+        .sum()
+}
+
+#[test]
+fn copies_the_complete_package_to_the_correct_editor_layouts() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = project();
+    let dir = tmp.path();
+    let ignore = fs::read_to_string(root().join(".gitignore")).unwrap();
+    for folder in [".cursor", ".codex", ".claude", ".agents"] {
+        assert!(ignore.contains(&format!("/{folder}/")));
+    }
+    fs::create_dir(dir.join("rules")).unwrap();
+    fs::write(dir.join("rules/foreign.md"), "unrelated").unwrap();
+    let result = install(dir, &[]);
+    assert!(!dir.join(".claude/rules/foreign.md").exists());
+    assert!(!dir.join(".cursor/skills").exists());
+    let mut total = 0;
+    for (source, target) in [
+        ("rules", ".claude/rules"),
+        ("rules", ".codex/rules"),
+        ("skills", ".claude/skills"),
+        ("skills", ".agents/skills"),
+        ("agents", ".claude/agents"),
+        ("agents", ".codex/agent-instructions"),
+        ("codex/agents", ".codex/agents"),
+        ("commands", ".codex/commands"),
+        ("commands/_shared", ".claude/command-support"),
+        ("commands", ".claude/commands"),
+    ] {
+        let mut expected = count(&root().join(source));
+        if target == ".claude/commands" {
+            expected -= count(&root().join("commands/_shared"));
+        }
+        assert!(expected > 0);
+        assert_eq!(count(&dir.join(target)), expected, "{target}");
+        total += expected;
+    }
+    let cursor = count(&root().join("rules")) + 1 + count(&root().join("agents"));
+    assert_eq!(count(&dir.join(".cursor")), cursor);
+    let antigravity = count(&dir.join(".agents/rules"))
+        + count(&dir.join(".agents/agents"))
+        + usize::from(dir.join(".agents/rules.json").is_file());
+    assert!(antigravity > 0);
+    total += cursor + antigravity + usize::from(root().join("AGENTS.md").is_file());
+    assert!(
+        result.contains(&format!("({total} files,")),
+        "{total} {result}"
+    );
+    for file in [
+        ".claude/rules/php/core-standards.md",
+        ".claude/rules/laravel/architecture.md",
+        ".codex/rules/php/core-standards.md",
+        ".codex/agents/krang.toml",
+        ".codex/agent-instructions/krang.md",
+        ".cursor/rules/php/core-standards.mdc",
+        ".cursor/agents/krang.md",
+        ".claude/rules/security/backend.md",
+        ".claude/rules/security/frontend.md",
+        ".claude/rules/security/mobile.md",
+    ] {
+        let target = dir.join(file);
+        assert!(
+            target.is_file() && !target.is_symlink() && target.metadata().unwrap().len() > 0,
+            "{file}"
+        );
+    }
+    assert_eq!(
+        fs::read(dir.join(".claude/rules/php/core-standards.md")).unwrap(),
+        fs::read(root().join("rules/php/core-standards.md")).unwrap()
+    );
+    for base in [".claude/skills", ".agents/skills"] {
+        let skills = dir.join(base);
+        let review = fs::read_to_string(skills.join("code-review/SKILL.md")).unwrap();
+        assert_eq!(review.matches("## Output Humanization").count(), 1);
+        assert_eq!(
+            review
+                .matches("[blader/humanizer](https://github.com/blader/humanizer)")
+                .count(),
+            1
+        );
+        assert!(review.contains("- Use [blader/humanizer](https://github.com/blader/humanizer) for all skill outputs to keep the text natural and human-friendly."));
+        for service in ["github", "jira"] {
+            let folder = skills.join(format!("code-review-{service}"));
+            assert!(!folder.join("scripts/load-issue.sh").exists());
+            assert!(
+                fs::read_to_string(folder.join("SKILL.md"))
+                    .unwrap()
+                    .contains(&format!("~/.local/bin/ai-team {service}-load"))
+            );
+        }
+    }
+    assert_ne!(
+        bin("ai-team").metadata().unwrap().permissions().mode() & 0o111,
+        0
+    );
+    for editor in ["", ".cursor", ".claude", ".codex"] {
+        assert!(!dir.join(editor).join("docs/memory").try_exists().unwrap());
+    }
+}
+
+#[test]
+fn security_rules_refresh_while_force_only_restores_shipped_files() {
+    let tmp = project();
+    let dir = tmp.path();
+    let rules = dir.join(".claude/rules");
+    fs::create_dir_all(&rules).unwrap();
+    let custom = rules.join("project.mdc");
+    fs::write(&custom, "my project-specific content").unwrap();
+    install(dir, &[]);
+    let normal = rules.join("php/core-standards.md");
+    let security = rules.join("security/backend.md");
+    let original = fs::read(&normal).unwrap();
+    let trusted = fs::read(&security).unwrap();
+    fs::write(&normal, "modified content").unwrap();
+    fs::write(&security, "obsolete").unwrap();
+    install(dir, &[]);
+    assert_eq!(fs::read(&security).unwrap(), trusted);
+    assert_eq!(fs::read_to_string(&normal).unwrap(), "modified content");
+    assert_eq!(
+        fs::read_to_string(&custom).unwrap(),
+        "my project-specific content"
+    );
+    install(dir, &["--force"]);
+    assert_eq!(fs::read(normal).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(custom).unwrap(),
+        "my project-specific content"
+    );
+}
+
+#[test]
+fn symlink_install_resolves_the_package_rule() {
+    let tmp = project();
+    install(tmp.path(), &["--symlink"]);
+    let target = tmp.path().join(".claude/rules/php/core-standards.md");
+    assert!(target.is_symlink());
+    assert_eq!(
+        target.canonicalize().unwrap(),
+        root()
+            .join("rules/php/core-standards.md")
+            .canonicalize()
+            .unwrap()
+    );
+    assert!(!fs::read(target).unwrap().is_empty());
+}
+
+fn rejected(dir: &Path, args: &[&str], expected: &str) {
+    let output = run_install(dir, dir, args);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(expected),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn rejects_obstructed_paths_and_removed_editor_flags() {
+    for name in [".claude", ".claude/rules/php"] {
+        let tmp = project();
+        let file = tmp.path().join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "obstruction").unwrap();
+        rejected(tmp.path(), &[], "Cannot create directory: ");
+        assert_eq!(fs::read_to_string(file).unwrap(), "obstruction");
+    }
+    let tmp = project();
+    let folder = tmp.path().join(".claude/rules/php/core-standards.md");
+    fs::create_dir_all(&folder).unwrap();
+    rejected(tmp.path(), &["--force"], "Cannot remove: ");
+    assert!(folder.is_dir());
+
+    let tmp = project();
+    rejected(
+        tmp.path(),
+        &["--force--editor=claude"],
+        "The --editor option has been removed",
+    );
+    assert!(!tmp.path().join(".claude/rules").exists());
+}
+
+#[test]
+fn read_only_rules_directory_rejects_both_copy_and_replacement() {
+    use std::os::unix::fs::PermissionsExt;
+    for (force, message) in [
+        (false, "Unable to copy "),
+        (true, "Cannot create directory: "),
+    ] {
+        let tmp = project();
+        let rules = tmp.path().join(".claude/rules/php");
+        fs::create_dir_all(&rules).unwrap();
+        let old = rules.join("core.mdc");
+        if force {
+            fs::write(&old, "old content").unwrap();
+        } else {
+            fs::create_dir(rules.join("examples")).unwrap();
+        }
+        let before = rules.metadata().unwrap().permissions();
+        fs::set_permissions(&rules, fs::Permissions::from_mode(0o555)).unwrap();
+        // Privileged test runners can still write to read-only directories.
+        if fs::write(rules.join("probe"), "").is_err() {
+            rejected(tmp.path(), if force { &["--force"] } else { &[] }, message);
+            if force {
+                assert_eq!(fs::read_to_string(old).unwrap(), "old content");
+            }
+        }
+        fs::set_permissions(rules, before).unwrap();
+    }
+}
+
+#[test]
+fn empty_project_prunes_nothing_and_a_restored_package_can_install_itself() {
+    let tmp = project();
+    let dir = tmp.path();
+    assert!(install(dir, &["--prune"]).contains("0 pruned"));
+    let tmp = project();
+    let package = tmp.path();
+    let team = bin("ai-team");
+    success(
+        Command::new(&team)
+            .arg("olympus")
+            .arg(package)
+            .output()
+            .unwrap(),
+    );
+    fs::copy(root().join("AGENTS.md"), package.join("AGENTS.md")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = package.join("skills/code-review/fixture");
+    fs::write(&fixture, b"inert test data").unwrap();
+    fs::set_permissions(&fixture, fs::Permissions::from_mode(0o750)).unwrap();
+    let out = success(
+        Command::new(&team)
+            .env_clear()
+            .env("HOME", package)
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(package)
+            .arg("olympus-cli")
+            .arg(package)
+            .arg("install")
+            .output()
+            .unwrap(),
+    );
+    assert!(String::from_utf8(out).unwrap().contains("installed"));
+    assert!(count(&package.join(".claude/rules")) > 0);
+    assert!(count(&package.join(".claude/skills")) > 0);
+    for editor in [".claude", ".agents"] {
+        let copy = package.join(editor).join("skills/code-review/fixture");
+        assert!(!copy.is_symlink());
+        assert_eq!(fs::read(&copy).unwrap(), b"inert test data");
+        assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o777, 0o750);
+    }
+}
+
+#[test]
+fn prune_is_opt_in_and_counts_files_separately_from_permissions() {
+    let tmp = project();
+    let dir = tmp.path();
+    let home = tempfile::tempdir().unwrap();
+    install(dir, &[]);
+    let skill = dir.join(".claude/skills/orphaned-skill/SKILL.md");
+    fs::create_dir_all(skill.parent().unwrap()).unwrap();
+    fs::write(&skill, "orphaned content").unwrap();
+    let summary = String::from_utf8(success(run_install(
+        dir,
+        home.path(),
+        &["--allow-bundled-scripts"],
+    )))
+    .unwrap();
+    assert!(summary.contains("0 pruned"));
+    assert!(summary.contains(&format!("1 file(s) across the target directories no longer exist in source. Re-run with --prune to remove them. ({}/.claude/skills)",dir.canonicalize().unwrap().display())),"{summary}");
+    assert!(summary.contains("Allowed 2 bundled-script permission(s) in ~/.claude/settings.json."));
+    assert_eq!(fs::read_to_string(&skill).unwrap(), "orphaned content");
+    let summary = install(dir, &["--prune"]);
+    assert!(summary.contains("1 pruned"));
+    assert!(!summary.contains("Re-run with --prune"));
+    assert!(!skill.exists() && !skill.parent().unwrap().exists());
+    assert!(dir.join(".claude/skills/code-review/SKILL.md").is_file());
+    let rule = dir.join(".claude/rules/removed.mdc");
+    fs::write(&rule, "removed rule").unwrap();
+    assert!(install(dir, &["--prune"]).contains("1 pruned"));
+    assert!(!rule.exists());
+    assert!(dir.join(".claude/rules/php/core-standards.md").is_file());
+}
