@@ -135,6 +135,7 @@ fn setup(mode: &str) {
     save("attachments", &json!([]));
     fs::write("calls", []).unwrap();
     let text = match mode {
+        "wrong-link" => WIKI.replace("R2]", "R387]"),
         "no-area" => WIKI.replace("(Send form · BASE → HEAD) ", ""),
         "wrong-area" => WIKI.replace("(Send form · BASE → HEAD)", "(Send form · HEAD)"),
         _ => WIKI.into(),
@@ -215,7 +216,7 @@ fn main() {
     let modes = include_str!("cases.txt")
         .lines()
         .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(modes.len(), 63, "incomplete Jira contract suite");
+    assert_eq!(modes.len(), 74, "incomplete Jira contract suite");
     for mode in modes {
         fixture(mode)
     }

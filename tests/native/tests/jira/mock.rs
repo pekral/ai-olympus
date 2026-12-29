@@ -85,7 +85,7 @@ fn github(a: &[&str], mode: &str) {
     } else if endpoint.contains("/comments?") {
         println!(
             "{}",
-            if mode == "legacy-review" {
+            if matches!(mode, "legacy-review" | "superseded") {
                 json!([[read("legacy-review")]])
             } else {
                 json!([[]])
@@ -105,6 +105,7 @@ fn github(a: &[&str], mode: &str) {
             std::process::exit(1)
         }
         if a.contains(&"Accept: application/vnd.github.raw") {
+            assert_eq!(a.last(), Some(&"Accept: application/vnd.github.raw"));
             std::io::stdout().write_all(&image).unwrap()
         } else if a.contains(&"--jq") {
             println!("{}", image.len())

@@ -9,7 +9,12 @@ fn image(hex: &str) -> Vec<u8> {
         .collect()
 }
 pub fn build(mode: &str, captured: bool) -> String {
-    fs::write("report.md", REPORT).unwrap();
+    let report = if mode == "capture-security" {
+        REPORT.replace("Critical 1. Save", "Critical 1. [security] Save")
+    } else {
+        REPORT.to_owned()
+    };
+    fs::write("report.md", &report).unwrap();
     let out = Command::new("ai-review-engine")
         .args([
             "extract-findings",
@@ -77,6 +82,11 @@ pub fn build(mode: &str, captured: bool) -> String {
             .unwrap()["finding_id"]
             .as_str()
             .unwrap();
+        let fid = match (mode, step) {
+            ("fabricated-id", "Save") => "f-0123456789abcdef",
+            ("absent-id", "Save") => "r-0123456789abcdef",
+            _ => fid,
+        };
         let baseline = state == "base";
         let mut entry = json!({"file":file,"finding_id":fid,"finding_type":"bug","state":state,"do_not_file_publicly":false,"observed":observed,"observed_review":english});
         let mut proof = entry.clone();
@@ -88,6 +98,9 @@ pub fn build(mode: &str, captured: bool) -> String {
         if mode == "bad-sentence" && step == "Send" && !baseline {
             proof["observed_review"] = json!("Dispatch *failed*.")
         }
+        if mode == "capture-unverified" && step == "Save" {
+            proof["visually_verified"] = json!(false);
+        }
         evidence.push(proof);
         if captured && !(mode == "no-base" && baseline) {
             manifest.push(entry)
@@ -95,7 +108,20 @@ pub fn build(mode: &str, captured: bool) -> String {
         let key = format!("pr-7/{}-{fid}-{state}.png", &HEAD[..12]);
         assets[&key] = json!(file);
         let caption = format!("{label} – {english}");
-        images.push(format!("**{caption}**\n![{caption}](https://github.com/example/project/blob/{}/{key}?raw=true)","c".repeat(40)));
+        let image = format!(
+            "**{caption}**\n![{caption}](https://github.com/example/project/blob/{}/{key}?raw=true)",
+            "c".repeat(40)
+        );
+        let image = match (mode, step) {
+            ("missing-bold", "Save") => image.split_once('\n').unwrap().1.to_owned(),
+            ("wrong-alt", "Save") => {
+                image.replace(&format!("![{caption}]"), "![Default branch (master)]")
+            }
+            ("duplicate-asset", "Save") => format!("{image}\n\n{image}"),
+            ("wrong-caption", "Save") => image.replace(&caption, "Default branch (master)"),
+            _ => image,
+        };
+        images.push(image);
     }
     save("assets", &assets);
     save(MANIFEST, &json!(manifest));
@@ -103,7 +129,7 @@ pub fn build(mode: &str, captured: bool) -> String {
         ".codex/run/fixture.screenshot-evidence.json",
         &json!({"jira_source":URL,"target":PULL,"reviewed_head":HEAD,"captures":evidence}),
     );
-    let encoded = REPORT
+    let encoded = report
         .trim_end()
         .replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -116,7 +142,7 @@ pub fn build(mode: &str, captured: bool) -> String {
         "review",
         &json!({"id":9,"body":body,"state":"CHANGES_REQUESTED","commit_id":HEAD,"submitted_at":"2026-11-20T10:00:00Z","user":{"login":"qa"},"author_association":"MEMBER"}),
     );
-    if mode == "legacy-review" {
+    if matches!(mode, "legacy-review" | "superseded") {
         let body = format!(
             "{REPORT}\n{}\n<!-- cr-comment:actor=qa -->",
             images.join("\n")
@@ -125,7 +151,9 @@ pub fn build(mode: &str, captured: bool) -> String {
             "legacy-review",
             &json!({"id":10,"body":body,"created_at":"2026-11-21T10:00:00Z","user":{"login":"qa"},"author_association":"MEMBER"}),
         );
-        return digest(body);
+        if mode == "legacy-review" {
+            return digest(body);
+        }
     }
     digest(body)
 }
