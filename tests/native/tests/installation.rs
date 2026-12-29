@@ -135,6 +135,55 @@ fn restored_php_scopes_include_the_shipped_composer_bridge() {
 }
 
 #[test]
+fn adaptive_routing_guides_keep_the_platform_contract() {
+    assert!(!read("AGENTS.md").contains("model_reasoning_effort"));
+    let agents = read("docs/agents.md");
+    for term in [
+        "## Adaptive routing (always on)",
+        "~/.local/share/ai-olympus/bin/ai-agent-router olympus-risk",
+        "What this trades away, stated rather than hidden",
+        "It is platform-neutral.",
+    ] {
+        assert!(agents.contains(term), "{term}");
+    }
+    let readme = read("README.md");
+    for term in [
+        "### Adaptive routing — how much pipeline a task gets",
+        "`--thorough`",
+        "so Codex / OpenAI sessions route identically",
+    ] {
+        assert!(readme.contains(term), "{term}");
+    }
+    let files = std::process::Command::new("git")
+        .current_dir(project_root())
+        .args(["ls-files", "-z", "--", "docs/*.md", ":!docs/memory/**"])
+        .output()
+        .unwrap();
+    assert!(files.status.success());
+    let names = String::from_utf8(files.stdout).unwrap();
+    assert!(
+        names
+            .split_terminator('\0')
+            .any(|name| name == "docs/agents.md")
+    );
+    for name in names.split_terminator('\0') {
+        let text = read(name);
+        for claim in [
+            "self-check runs `code-review`",
+            "self-check runs `security-review`",
+            "self-check with `code-review`",
+            "self-check still runs `code-review`",
+            "pass running `code-review`",
+            "runs `code-review` + `security-review`",
+            "`code-review` + `security-review` over its own diff",
+            "`code-review` + `security-review` once over its own diff",
+        ] {
+            assert!(!text.contains(claim), "{name}: {claim}");
+        }
+    }
+}
+
+#[test]
 fn restored_manifest_matches_the_installation_guide() {
     let guide = read("docs/installation.md");
     let rules = read("rules/general/general.md");
