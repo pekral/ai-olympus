@@ -303,42 +303,9 @@ function installerRestoreEnvAndCleanup(string|false $homeBefore, string $origina
 }
 
 /**
- * The rules renamed from `.mdc` to `.md` so Claude Code loads them at all — issue #187 for the
- * first seven, issue #277 for the rest, which finished the job so `rules/` ships one extension.
- * Kept separate from `ruleExtensionAlwaysOnFiles()`: scoping a rule (issue #274) takes it off the
- * always-on list, but it never revives the rule's retired `.mdc` path — a `.mdc` file is still
- * one Claude Code never reads, and a `@rules/….mdc` reference still points a reader at nothing.
- *
- * @return array<int, string>
- */
-function ruleExtensionRenamedFromMdcFiles(): array
-{
-    return [
-        'rules/api/general.md',
-        'rules/code-review/general.md',
-        'rules/code-testing/general.md',
-        'rules/compound-engineering/general.md',
-        'rules/git/general.md',
-        'rules/jira/general.md',
-        'rules/laravel/architecture.md',
-        'rules/laravel/dynamodb.md',
-        'rules/laravel/filament.md',
-        'rules/laravel/laravel.md',
-        'rules/laravel/livewire.md',
-        'rules/laravel/queue-debouncing.md',
-        'rules/php/core-standards.md',
-        'rules/php/dependency-selection.md',
-        'rules/refactoring/general.md',
-        'rules/reports/general.md',
-        'rules/sql/optimalize.md',
-        'rules/writing/general.md',
-    ];
-}
-
-/**
  * The rules issue #277 renamed from `.mdc` to `.md`, finishing what issue #187 started so that
  * `rules/` ships one extension and one scoping key. Narrower than
- * `ruleExtensionRenamedFromMdcFiles()`, which is the whole retired-path sweep list: only these
+ * the full list in ai-team, which is the whole retired-path sweep list: only these
  * paths were still spelled `.mdc` when the body digests the scoping tests pin were taken.
  *
  * @return array<int, string>
@@ -383,40 +350,6 @@ function ruleBodyDigest(string $path): string
     }
 
     return hash('sha256', str_replace(array_keys($respellings), array_values($respellings), $body));
-}
-
-/**
- * The references to a rule path issue #187 or #277 retired, found in the given file map, reported as
- * `<file> → <retired path>`. `CHANGELOG.md` and the project memory are append-only records of
- * what happened, so rewriting a path inside a dated entry would falsify the record — they are
- * excluded by design and the rename is explained in the changelog entry instead.
- *
- * @param array<string, string> $textFiles
- * @return array<int, string>
- */
-function ruleExtensionStaleMdcReferences(array $textFiles): array
-{
-    $historicalRecord = ['CHANGELOG.md', 'docs/memory/PROJECT_MEMORY.md'];
-    $retiredPaths = array_map(
-        static fn (string $rule): string => substr($rule, 0, -3) . '.mdc',
-        ruleExtensionRenamedFromMdcFiles(),
-    );
-
-    $stale = [];
-
-    foreach ($textFiles as $relativePath => $contents) {
-        if (in_array($relativePath, $historicalRecord, strict: true)) {
-            continue;
-        }
-
-        foreach ($retiredPaths as $retired) {
-            if (preg_match('~(?<!\.cursor/)' . preg_quote($retired, '~') . '~', $contents) === 1) {
-                $stale[] = $relativePath . ' → ' . $retired;
-            }
-        }
-    }
-
-    return $stale;
 }
 
 /**

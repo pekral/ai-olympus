@@ -38,6 +38,63 @@ fn keys(text: &str) -> BTreeSet<&str> {
 }
 
 #[test]
+fn active_package_documents_reference_markdown_rules_outside_cursor() {
+    let output = std::process::Command::new("git")
+        .current_dir(project_root())
+        .args([
+            "ls-files",
+            "-z",
+            "--",
+            "*.md",
+            "*.mdc",
+            "*.inc",
+            "*.sh",
+            "*.json",
+            "*.yml",
+            "*.yaml",
+            "*.toml",
+            ":!docs/memory/**",
+            ":!CHANGELOG.md",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let names = String::from_utf8(output.stdout).unwrap();
+    assert!(names.split_terminator('\0').any(|name| name == "README.md"));
+    let mut retired = Vec::new();
+    for entry in fs::read_dir(project_root().join("rules")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            let folder = format!("rules/{}", entry.file_name().to_str().unwrap());
+            retired.extend(
+                stems(&folder, "md")
+                    .into_iter()
+                    .map(|name| format!("{folder}/{name}.mdc")),
+            );
+        }
+    }
+    assert!(
+        retired
+            .iter()
+            .any(|path| path == "rules/php/core-standards.mdc")
+    );
+    for file in names.split_terminator('\0') {
+        if project_root().join(file).is_symlink() {
+            continue;
+        }
+        let text = read(file);
+        for path in &retired {
+            for (start, _) in text.match_indices(path) {
+                assert!(
+                    text[..start].ends_with(".cursor/"),
+                    "{file} still references {path}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_assignment_catalog_entry_and_walkthrough_guides_resolve() {
     let guide = read("docs/rules.md");
     assert!(guide.contains(
