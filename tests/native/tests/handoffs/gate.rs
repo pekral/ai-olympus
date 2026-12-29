@@ -356,3 +356,176 @@ fn a_lockfile_keeps_the_fresh_audit_even_when_the_list_is_empty() {
         );
     }
 }
+
+#[test]
+fn the_olympus_manifest_defers_rust_checks_until_review_converges() {
+    let manifest = json(&fs::read(root().join("composer.json")).unwrap());
+    let config = &manifest["extra"]["ai-olympus"];
+    assert_eq!(config["pr-gate"], json!(["make rust-fmt"]));
+    assert_eq!(config["fast-checks"], json!(["make rust-check"]));
+    let docs = fs::read_to_string(root().join("docs/installation.md")).unwrap();
+    assert!(docs.contains("| `fast-checks` | `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, the implementer once at convergence;"));
+    assert!(
+        fs::read_to_string(root().join("CHANGELOG.md"))
+            .unwrap()
+            .contains("(#605)")
+    );
+    for file in ["AGENTS.md", "CLAUDE.md", "docs/installation.md"] {
+        let text = fs::read_to_string(root().join(file)).unwrap();
+        if file != "docs/installation.md" {
+            assert!(text.contains("The project's `fast-checks` run once, on the head the code review converged on, through `~/.local/share/ai-olympus/bin/ai-quality-gate olympus-fast-checks`, never before a push of the review loop"),"{file}");
+        }
+        for sentence in text.split(['.', '\n']) {
+            let lower = sentence
+                .to_ascii_lowercase()
+                .replace("never before a push of the review loop", "");
+            for label in ["fast check", "fast-check", "the checks"] {
+                for (start, matched) in lower.match_indices(label) {
+                    let suffix = &lower[start + matched.len()..];
+                    for timing in ["before each push", "before every push", "before a push"] {
+                        assert!(
+                            suffix
+                                .find(timing)
+                                .is_none_or(|i| suffix[..i].chars().count() > 80),
+                            "{file}: {sentence}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn fast_checks_refuse_bad_refs_and_pass_each_selected_path_as_one_argument() {
+    let p = Project::new();
+    let fake = p.home.join(".local/bin/make");
+    success(
+        Command::new("rustc")
+            .arg("--edition=2024")
+            .arg(root().join("tests/native/tests/fixtures/fast_paths.rs"))
+            .arg("-o")
+            .arg(&fake)
+            .output()
+            .unwrap(),
+    );
+    p.commit(json!({"fast-checks":[{"command":"make lint","files":"[.]rs$"}]}));
+    let run = |base: &str| p.run(&["olympus-fast-checks", "--base", base]);
+    let base = git(&p.dir, &["rev-parse", "HEAD"]);
+    verdict(run("--help"), 1, "refused");
+    verdict(run("missing-ref"), 1, "refused");
+    verdict(run(&base), 0, "skipped");
+    for name in ["-a.rs", "space name.rs", "example.md"] {
+        fs::write(p.dir.join(name), "test").unwrap();
+    }
+    symlink("space name.rs", p.dir.join("link.rs")).unwrap();
+    fs::write(p.dir.join("composer.json"), "{}").unwrap();
+    git(&p.dir, &["add", "."]);
+    git(&p.dir, &["commit", "-qm", "branch files"]);
+    let report = verdict(run(&base), 0, "passed");
+    assert_eq!(report["checks"][0]["files"], 2);
+    assert_eq!(report["log"], "");
+    assert_eq!(
+        fs::read_to_string(p.dir.join(".claude/run/selected")).unwrap(),
+        "matched"
+    );
+    fs::write(p.dir.join("space name.rs"), "dirty").unwrap();
+    verdict(run(&base), 7, "unclean");
+}
+
+#[test]
+fn observing_a_candidate_does_not_opt_the_project_into_a_fast_merge() {
+    let p = Project::new();
+    p.commit(json!({}));
+    let repo = &p.dir;
+    let base = git(repo, &["rev-parse", "HEAD"]);
+    fs::create_dir(repo.join("src")).unwrap();
+    fs::write(repo.join("src/label.rs"), "const LABEL: &str = \"demo\";\n").unwrap();
+    fs::create_dir(repo.join("tests")).unwrap();
+    fs::write(
+        repo.join("tests/label.rs"),
+        r#"include!("../src/label.rs");
+#[test] fn default_label() { assert_eq!(LABEL, "demo"); }
+"#,
+    )
+    .unwrap();
+    git(repo, &["add", "src", "tests"]);
+    git(repo, &["commit", "-qm", "label"]);
+    let head = git(repo, &["rev-parse", "HEAD"]);
+    let tools = p.gate.parent().unwrap();
+    let diff = git(
+        repo,
+        &[
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--text",
+            "--submodule=short",
+            "--ignore-submodules=none",
+            &format!("{base}...{head}"),
+        ],
+    ) + "\n";
+    let classify = || {
+        String::from_utf8(success(super::common::invoke(
+            Command::new(tools.join("ai-agent-router"))
+                .current_dir(repo)
+                .args([
+                    "olympus-risk",
+                    "--merge-risk",
+                    "--base",
+                    &base,
+                    "--head",
+                    &head,
+                    "--ignore-assignment",
+                    "--diff",
+                    "-",
+                    "--coverage",
+                    "ok",
+                    "--gate",
+                    "green",
+                ]),
+            diff.as_bytes(),
+        )))
+        .unwrap()
+    };
+    let before = classify();
+    assert!(before.lines().any(|v| v == "low-risk-merge=no"), "{before}");
+    let candidate = before
+        .lines()
+        .find_map(|s| s.strip_prefix("low-risk-observation="))
+        .unwrap();
+    assert_eq!(candidate, "eligible", "{before}");
+    let observe = |op: &str, args: &[&str]| {
+        json(&success(
+            Command::new(tools.join("ai-agent-metrics"))
+                .current_dir(repo)
+                .args(["observe-merge", op, "--state-dir"])
+                .arg(p.temp.path().join("observations"))
+                .args(args)
+                .output()
+                .unwrap(),
+        ))
+    };
+    let record = |args: &[&str]| {
+        let mut flags = vec![
+            "--repository",
+            "demo/app",
+            "--pr",
+            "7",
+            "--head",
+            &head,
+            "--base",
+            &base,
+        ];
+        flags.extend_from_slice(args);
+        assert_eq!(observe("record", &flags)["recorded"], true);
+    };
+    record(&["--candidate", candidate]);
+    record(&["--outcome", "review-blocked", "--if-present"]);
+    assert_eq!(
+        observe("summary", &[]),
+        json!({"records":1,"candidates":1,"misses":1,"pending":0,"unknown":0})
+    );
+    assert_eq!(classify(), before);
+}
