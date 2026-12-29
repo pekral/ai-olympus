@@ -178,6 +178,17 @@ pub fn run(mode: &str) {
         },
         &file,
     ]);
+    if mode == "invalid-issue-id" {
+        for invalid in [json!("TEST-1"), json!(""), json!("0"), Value::Null] {
+            plan["issue_id"] = invalid;
+            save(CONTEXT, &plan);
+            let result = upsert(&args);
+            assert!(!result.status.success());
+            assert!(writes().is_empty());
+            assert!(!calls().iter().any(|line| line.contains("/attachments")));
+        }
+        return;
+    }
     let result = if mode == "concurrent" {
         std::thread::scope(|s| {
             let other = s.spawn(|| upsert(&args));
@@ -241,7 +252,7 @@ fn verify(mode: &str, edit: bool, result: &Output) {
         "target" => "destination",
         "actor" => "identity",
         "issue" | "unknown-project" => "issue",
-        "review-before-comment" | "head-moved" | "review-moved" => "review",
+        "superseded" | "review-before-comment" | "head-moved" | "review-moved" => "review",
         "no-context" => "publication-context",
         "wiki-change" => "approved-wiki",
         "partial" => "comment-snapshot",
@@ -328,6 +339,21 @@ fn verify(mode: &str, edit: bool, result: &Output) {
                 assert_eq!((first.len(), second.len()), (6, 4));
                 assert!(err(result).contains(reason) && err(result).contains("text only"));
                 if mode == "late-base" { 3 } else { 1 }
+            }
+            "capture-security" | "capture-unverified" | "wrong-link" | "fabricated-id"
+            | "absent-id" | "missing-bold" | "wrong-alt" | "duplicate-asset" | "wrong-caption" => {
+                let reason = match mode {
+                    "capture-security" | "absent-id" => {
+                        "is not a new, non-security finding of the reviewed head"
+                    }
+                    "fabricated-id" => "an f- id is made up by the tester",
+                    "capture-unverified" => "the independent evidence approves 0 captures",
+                    "wrong-link" => "the finding link line does not match the record line",
+                    _ => "text only",
+                };
+                assert_eq!((first.len(), second.len()), (4, 8));
+                assert!(err(result).contains(reason), "{mode} {}", err(result));
+                2
             }
             "sentence-mismatch" => {
                 assert_eq!((first.len(), second.len()), (4, 8));

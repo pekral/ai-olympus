@@ -1,7 +1,11 @@
+absent-id
 actor
 bad-sentence
+capture-security
+capture-unverified
 concurrent
 create-lost
+duplicate-asset
 edit
 edit-answers
 edit-discussed-no-evidence
@@ -9,6 +13,7 @@ edit-discussed-question
 edit-discussed-unlinked
 edit-dropped-question
 edit-lost
+fabricated-id
 foreign-comment
 head-moved
 issue
@@ -19,6 +24,7 @@ legacy-review
 manual
 media
 mismatched-readback
+missing-bold
 no-area
 no-base
 no-context
@@ -52,6 +58,7 @@ rest-edit-with-media
 review-before-comment
 review-moved
 sentence-mismatch
+superseded
 sync
 sync-edit
 target
@@ -60,4 +67,8 @@ unknown-project
 upload-lost
 visibility
 wiki-change
+wrong-alt
 wrong-area
+wrong-caption
+wrong-link
+invalid-issue-id

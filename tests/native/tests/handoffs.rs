@@ -1050,3 +1050,6 @@ fn profile_restore_respects_local_edits_before_recreating_missing_files() {
 
 #[path = "handoffs/jira_shape.rs"]
 mod jira_shape;
+
+#[path = "handoffs/jira_preview.rs"]
+mod jira_preview;
