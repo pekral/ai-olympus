@@ -178,6 +178,11 @@ fn catalog_counts_installed_skills_and_lists_infrastructure_guidance() {
     )));
     assert!(catalog.contains(&format!("All {n} skills this package ships")));
     assert!(read("README.md").contains(&format!("{n} reusable skills")));
+    assert!(read("docs/installation.md").contains(&format!("| {n} skills (`skills/*/SKILL.md`)")));
+    assert!(catalog.contains("| [`merge-github-pr-fast`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/merge-github-pr-fast/SKILL.md) |"));
+    assert!(read("CHANGELOG.md").contains(
+        "the `merge-github-pr-fast` skill merges a hotfix pull request as fast as possible (#406)"
+    ));
     for name in ["php-memory-leak-audit", "digitalocean"] {
         assert!(infra.contains(&format!("| [`{name}`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/{name}/SKILL.md) |")),"{name}");
     }
