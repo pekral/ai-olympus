@@ -1,6 +1,54 @@
 use super::*;
 
 #[test]
+fn emergency_routing_preserves_the_tier_validation_and_reviewer() {
+    let verified = success(
+        Command::new(bin("ai-team"))
+            .arg("verify-routes")
+            .output()
+            .unwrap(),
+    );
+    let proof = String::from_utf8(verified).unwrap();
+    assert!(proof.contains("--hotfix") && proof.contains("review_hotfix"));
+    for tier in ["STANDARD", "CRITICAL"] {
+        let route = |hotfix: bool| {
+            let mut command = Command::new(bin("ai-team"));
+            command.args(["route", "--tier", tier]);
+            if hotfix {
+                command.arg("--hotfix");
+            }
+            let plan = json(&success(command.output().unwrap()));
+            assert_eq!(plan["tier"], tier);
+            assert_eq!(plan["hotfix"], hotfix);
+            plan["stages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|stage| {
+                    (
+                        stage["type"].clone(),
+                        stage["role"].clone(),
+                        stage["mode"].clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut expected = route(false);
+        assert!(
+            expected
+                .iter()
+                .any(|(kind, _, _)| kind == "deterministic_validation")
+        );
+        let reviewer = expected
+            .iter_mut()
+            .find(|(_, role, mode)| role == "leonardo" && mode == "review")
+            .unwrap();
+        reviewer.2 = json!("review_hotfix");
+        assert_eq!(route(true), expected);
+    }
+}
+
+#[test]
 fn approved_designs_route_to_implementation_review_and_acceptance_on_every_tier() {
     for tier in ["FAST", "STANDARD", "CRITICAL"] {
         let output = Command::new(bin("ai-team"))
@@ -194,6 +242,13 @@ fn shell_checks_propagate_failure_and_each_shard_runs_the_tracked_owner() {
         .unwrap()
         .as_str()
         .unwrap();
+    assert!(run.contains("~/.local/bin/ai-team self-tests "));
+    assert!(run.contains("--durations scripts/shell-self-test-durations.txt"));
+    assert!(!run.contains(" skills/_shared/scan-attachments.sh"));
+    assert!(
+        read("tests/Installer/planning.rs")
+            .contains("github_repository_access_is_verified_before_writes")
+    );
     assert_eq!(
         run.split_whitespace()
             .filter(|arg| *arg == "skills/laravel-public-files-audit/scripts/public-files-scan.sh")
