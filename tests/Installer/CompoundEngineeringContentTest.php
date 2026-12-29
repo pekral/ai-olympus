@@ -433,87 +433,6 @@ test(
     },
 );
 
-/**
- * Parses `docs/memory/PROJECT_MEMORY.md` into its per-entry blocks (each starting at its own
- * `### slug` heading), asserting the split succeeded and produced at least one entry. Shared by
- * every test below that walks all entries, so the parsing preamble exists exactly once instead of
- * being repeated per test (PR #150 CR fix — Refactoring 1).
- *
- * @return array<int, string>
- */
-function compoundMemoryParseEntries(string $memory): array
-{
-    $entries = preg_split('/(?=^### )/m', $memory);
-    expect($entries)->not->toBeFalse();
-
-    if ($entries === false) {
-        return [];
-    }
-
-    $entries = array_values(array_filter($entries, static fn (string $entry): bool => str_starts_with($entry, '### ')));
-    expect($entries)->not->toBe([]);
-
-    return $entries;
-}
-
-test('PROJECT_MEMORY.md entries stay within the per-entry size budget (issue #148)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $memory = (string) file_get_contents($packageDir . '/docs/memory/PROJECT_MEMORY.md');
-    $entries = compoundMemoryParseEntries($memory);
-
-    // Target is ~1200 bytes/entry (issue #148) — NOT met, a deliberate trade-off (see CHANGELOG.md
-    // and the PR description): two PR #150 CR-fix rounds each restored concrete pointers a
-    // compaction pass had dropped, violating compact-project-memory's invariant #4 ("no concrete
-    // pointer is ever dropped") — most recently a per-entry re-run of the loss-check (run-2
-    // Critical 3) against `origin/master`, restoring 19 more entries' worth of pointers/refs.
-    // Keeping every restored pointer takes priority over the byte target. The tightest entries sit
-    // near 1200 B; the single largest (`skills-tree-convention-removal-grep-full-tree`, several
-    // restored file paths plus a restored pin-assertion reference) measures ~1699 B, so the ceiling
-    // below sits just above the measured maximum — tight enough to fail on the next byte of drift,
-    // not the next hundred.
-    foreach ($entries as $entry) {
-        $title = strtok($entry, "\n");
-
-        expect(strlen($entry))->toBeLessThanOrEqual(1_700, 'Entry exceeds the per-entry byte budget: ' . $title);
-    }
-});
-
-test('every PROJECT_MEMORY.md entry declares a Role from the allowed dictionary (issue #148)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $memory = (string) file_get_contents($packageDir . '/docs/memory/PROJECT_MEMORY.md');
-    $entries = compoundMemoryParseEntries($memory);
-
-    // Derived from agents/*.md plus `shared`, never restated as a literal. The sibling test below
-    // derives the rule's own dictionary the same way and asserts it equals the live roster, so a
-    // literal here silently disagrees with both the rule and that test the moment the roster
-    // changes — which is exactly the drift issue #29 filed, with `raphael` legal under the rule and
-    // rejected here.
-    $globResult = glob($packageDir . '/agents/*.md');
-    $agentFiles = $globResult !== false ? $globResult : [];
-    expect($agentFiles)->not->toBeEmpty();
-
-    $liveRoles = array_map(
-        static fn (string $path): string => basename($path, '.md'),
-        $agentFiles,
-    );
-    $allowedRoles = [...$liveRoles, 'shared'];
-    $quotedRoles = array_map(static fn (string $role): string => preg_quote($role, '/'), $allowedRoles);
-    $rolePattern = '/^- Role:\s+(' . implode('|', $quotedRoles) . ')\s*$/m';
-
-    // The dictionary admits every allowed role, not only the ones an entry happens to use today. A
-    // literal that had drifted narrow would fail here on the first role it omitted, instead of
-    // waiting for the first entry that legitimately declares one.
-    foreach ($allowedRoles as $role) {
-        expect('- Role:    ' . $role)->toMatch($rolePattern);
-    }
-
-    foreach ($entries as $entry) {
-        $title = strtok($entry, "\n");
-
-        expect($entry)->toMatch($rolePattern, 'Entry is missing a valid Role: ' . $title);
-    }
-});
-
 test('the role dictionary of an entry and every specialist step 0 cover the full live agent roster (issue #166, #343)', function (): void {
     $packageDir = dirname(__DIR__, 2);
     $rule = compoundEngineeringRuleContents();
@@ -854,44 +773,6 @@ test('the externally-visible action inventory covers the whole live roster and c
     // the roster's only publishing agent — the surrounding sentence is untouched.
     $april = (string) file_get_contents($packageDir . '/agents/april.md');
     expect($april)->toContain('(L1, per `@rules/compound-engineering/orchestration.md` *Externally-visible actions & consent levels*)');
-});
-
-/**
- * PR #150 run-2 Critical 3: a per-entry loss-check against `origin/master` (the same {slug / URL /
- * `#N` / concrete pointer / counter-example} token superset-or-equal invariant Execution step 5
- * mandates) found 36 genuine tokens across 20 entries still missing after the first CR-fix round —
- * dropped by the original bulk compaction and never actually re-verified. Pins the restored tokens
- * so a future compaction cannot silently drop them again without this test failing — the concrete,
- * mechanical proof `git show origin/master:...` diffing itself cannot be a committed test (this
- * project's test-isolation rule forbids shelling out from a test).
- */
-test('PROJECT_MEMORY.md restored the concrete pointers a first compaction pass dropped (PR #150 CR fix, run-2 Critical 3)', function (): void {
-    $packageDir = dirname(__DIR__, 2);
-    $memory = (string) file_get_contents($packageDir . '/docs/memory/PROJECT_MEMORY.md');
-
-    // Six real issue/PR references the first pass dropped (verified not ordinals, e.g. "mandate #2")
-    // — pinned in their own restored context, not as a bare `#N` a coincidentally-numbered
-    // unrelated entry could satisfy.
-    expect($memory)->toContain('The `--editor` flag was removed in issue #16 / PR #33; the installer now targets Claude Code and Codex automatically');
-    expect($memory)->toContain('The `gh-71` run (issue #71, already shipped via merged PR #72');
-    expect($memory)->toContain('the `gh-69` run (issue #69) and concurrent `gh-57` run (issue #57)');
-
-    // Concrete pointers named explicitly in the consolidated CR comment as lost without a trace —
-    // pinned in their own restored context (several of these bare tokens also legitimately occur,
-    // coincidentally, in unrelated entries, so a bare-token check alone would not regression-guard
-    // the specific restoration).
-    expect($memory)->toContain('the obvious files (`agents/<name>.md`, `docs/agents.md`, `README.md`)');
-    expect($memory)->toContain('rewritten in lockstep with `agents/hermes.md`');
-    expect($memory)->toContain('2 Moderate, fixed `197a442`, pinned in `tests/Installer/CodeReviewContentTest.php`');
-    expect($memory)->toContain('including verbatim-distributed templates (`skills/code-review/templates/`)');
-    expect($memory)->toContain(
-        '3 agents (`agents/hermes.md`→`article-writing`, `agents/apollon.md`→`test-like-human`, `agents/daedalus.md`→`autoresolve-oldest-github-issue`)',
-    );
-    expect($memory)->toContain('the write-lock (`.claude/run/.krang-write.lock`) is held');
-
-    // PR #150 run-3 CR fix: this pointer was still dropped after the second restoration round — the
-    // entry named only "the deterministic loader" with no token left to resolve which script that is.
-    expect($memory)->toContain('load the PR via the deterministic loader (`skills/code-review-github/scripts/load-issue.sh`)');
 });
 
 test('an EPIC tree is never created without a human approving the confirmation package', function (): void {

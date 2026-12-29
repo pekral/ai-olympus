@@ -6,7 +6,7 @@ const TOOLS: &[(&str, &str)] = &[
     ("ai-test-checks", "24fd9ff44728296c875e8643ddaaaf479429afe0"),
     (
         "ai-agent-memory",
-        "1bed550232934c4b79078fdf9c803b690462d2b3",
+        "f2a55da02a1108bab2003e4bc81d77821bfa0bcf",
     ),
     (
         "ai-agent-metrics",

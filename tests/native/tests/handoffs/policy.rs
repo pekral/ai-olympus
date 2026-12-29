@@ -7,6 +7,76 @@ use std::{
     process::{Command, Output},
 };
 
+#[test]
+fn synthetic_memory_migration_preserves_the_installed_roster() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    let mut roles = vec!["shared".to_owned()];
+    for entry in fs::read_dir(super::common::root().join("agents")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            roles.push(path.file_stem().unwrap().to_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(roles.len(), 10, "nine installed agents plus shared");
+    assert!(roles.iter().any(|r| r == "krang"));
+    let mut source = String::new();
+    for role in &roles {
+        let block = format!(
+            "### sample-{role} — Test references\n- Role:    {role}\n- Trigger: touching `src/Parser.rs:2-5`\n- Rule: Keep `tests/Paths.rs` and https://example.invalid/review/3\n- Example: see `GUIDE.md` before PR #18\n- Source: example Added: 2020-03-01\n"
+        );
+        assert!(block.len() <= 1700);
+        source.push_str(&block);
+    }
+    write(dir, "synthetic.md", &source);
+    git(dir, &["add", "synthetic.md"]);
+    git(dir, &["commit", "-qm", "synthetic roles"]);
+    git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let run = |args: &[&str]| {
+        let tool = std::env::home_dir()
+            .unwrap()
+            .join(".local/share/ai-olympus/bin/ai-agent-memory");
+        let out = invoke(
+            Command::new(tool)
+                .current_dir(dir)
+                .arg("olympus-store")
+                .args(args)
+                .args(["--run-dir", ".codex/run"]),
+            b"",
+        );
+        super::common::json(&success(out))
+    };
+    write(dir, "synthetic.md", "untrusted working copy");
+    let report = run(&["migrate", "--source", "synthetic.md"]);
+    assert_eq!(report["inserted"], roles.len());
+    assert_eq!(report["rejected"], serde_json::json!([]));
+    let repeat = run(&["migrate", "--source", "synthetic.md"]);
+    assert_eq!(repeat["skipped"], roles.len());
+    assert_eq!(repeat["inserted"], 0);
+    for role in roles {
+        let result = run(&["query", "--role", &role, "--path", "src/Parser.rs"]);
+        let items = result["items"].as_array().unwrap();
+        assert_eq!(items.len(), if role == "shared" { 1 } else { 2 });
+        let item = items
+            .iter()
+            .find(|it| it["source"]["id"] == format!("sample-{role}"))
+            .unwrap();
+        assert_eq!(
+            item["paths"],
+            serde_json::json!(["src/Parser.rs", "tests/Paths.rs", "GUIDE.md"])
+        );
+        let text = item["text"].as_str().unwrap();
+        for pointer in [
+            "src/Parser.rs:2-5",
+            "https://example.invalid/review/3",
+            "PR #18",
+        ] {
+            assert!(text.contains(pointer));
+        }
+    }
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
