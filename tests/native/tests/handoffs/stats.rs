@@ -1,6 +1,48 @@
 use super::*;
 use std::path::Path;
 
+#[test]
+fn orchestration_keeps_retrieval_and_graph_counters_including_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("metrics.jsonl");
+    let metrics = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-metrics");
+    let mut command = Command::new(metrics);
+    command
+        .args(["record-orchestration", "--store"])
+        .arg(&store)
+        .args([
+            "--initial-tier",
+            "FAST",
+            "--final-tier",
+            "STANDARD",
+            "--status",
+            "success",
+        ]);
+    let counters = [
+        ("items_inspected", 12),
+        ("context_cache_hits", 1),
+        ("context_cache_misses", 0),
+        ("retrieval_seconds", 41),
+        ("graph_hits", 1),
+        ("graph_misses", 2),
+        ("items_from_graph", 4),
+        ("items_from_search", 3),
+        ("files_avoided", 35),
+    ];
+    for (key, value) in counters {
+        command
+            .arg(format!("--{}", key.replace('_', "-")))
+            .arg(value.to_string());
+    }
+    success(command.output().unwrap());
+    let row = json(&fs::read(store).unwrap());
+    for (key, value) in counters {
+        assert_eq!(row[key], value, "{key}");
+    }
+}
+
 fn stats(dir: &Path, args: &[&str]) -> String {
     let output = success(
         Command::new(bin("ai-team"))
