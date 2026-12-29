@@ -26,6 +26,45 @@ fn installed_command_payloads_and_codex_placeholders_match_the_package() {
     }
     let tmp = project();
     install(tmp.path(), &[]);
+    let dir = tmp.path();
+    let commands = dir.join(".claude/commands");
+    assert_eq!(
+        fs::read_dir(&commands)
+            .unwrap()
+            .filter(|entry| entry
+                .as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "md"))
+            .count(),
+        8
+    );
+    for entry in fs::read_dir(root().join("commands")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "md") {
+            let name = path.file_name().unwrap();
+            let bytes = fs::read(&path).unwrap();
+            for target in [&commands, &dir.join(".codex/commands")] {
+                assert_eq!(fs::read(target.join(name)).unwrap(), bytes);
+            }
+        }
+    }
+    assert!(!commands.join("_shared/krang-workflow.inc").exists());
+    for name in [
+        "verify-merge-readiness",
+        "do-it",
+        "merge-next-issue",
+        "deliver-page-redesign",
+    ] {
+        assert!(
+            dir.join(".agents/skills")
+                .join(name)
+                .join("SKILL.md")
+                .is_file(),
+            "{name}"
+        );
+    }
     let targets = [".claude/command-support/_shared", ".codex/commands/_shared"]
         .map(|path| tmp.path().join(path));
     let source = root().join("commands/_shared");
