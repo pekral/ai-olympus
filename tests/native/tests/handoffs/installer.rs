@@ -157,6 +157,32 @@ fn installed_on_demand_sections_have_their_owners() {
 }
 
 #[test]
+fn installed_architecture_review_links_to_one_rule() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (client, commands, skills) in [
+        (".claude", "command-support", ".claude/skills"),
+        (".codex", "commands", ".agents/skills"),
+    ] {
+        let rule = fs::read_to_string(dir.join(client).join("rules/code-review/core-analysis.md"))
+            .unwrap();
+        let review = fs::read_to_string(dir.join(skills).join("code-review/SKILL.md")).unwrap();
+        let lens = fs::read_to_string(
+            dir.join(client)
+                .join(commands)
+                .join("_shared/orchestration/review-lenses-quality.inc"),
+        )
+        .unwrap();
+        let heading = "Architecture principles — one lens, one finding format";
+        assert_eq!(rule.matches(&format!("## {heading}")).count(), 1);
+        for source in [review, lens] {
+            assert!(source.contains(&format!("core-analysis.md` *{heading}*")));
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
