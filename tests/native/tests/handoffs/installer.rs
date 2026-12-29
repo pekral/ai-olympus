@@ -27,6 +27,30 @@ pub(super) fn install(dir: &Path, args: &[&str]) -> String {
 }
 
 #[test]
+fn both_clients_install_the_same_last_round_publication_contract() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    let read = |file: &str| fs::read_to_string(dir.join(file)).unwrap();
+    for (client, agents, commands) in [
+        (".claude", "agents", "command-support"),
+        (".codex", "agent-instructions", "commands"),
+    ] {
+        let rule = read(&format!("{client}/rules/code-review/publishing-cases.md"));
+        assert!(rule.contains("## The last round publishes in its own run"));
+        let reviewer = read(&format!("{client}/{agents}/leonardo.md"));
+        assert!(reviewer.contains("Leave rendering and publication to April."));
+        let workflow = read(&format!("{client}/{commands}/_shared/krang-workflow.inc"));
+        assert!(workflow.contains("Start `leonardo` with `review phase: collect`"));
+        assert!(workflow.contains("with `review phase: consolidate`"));
+        for role in ["splinter", "raphael", "casey"] {
+            let view = read(&format!("{client}/{agents}/{role}.md"));
+            assert!(view.contains(&format!(".view-{role}-<head SHA>")));
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
