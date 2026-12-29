@@ -2,6 +2,32 @@ use super::common::*;
 use std::{fs, process::Command};
 
 #[test]
+fn voice_cli_preserves_the_manifest_fallback_and_usage_status() {
+    let run = |option: &str, data: &str| {
+        invoke(
+            Command::new(bin("ai-team")).args(["voice", option]),
+            data.as_bytes(),
+        )
+    };
+    for input in [
+        "{}",
+        r#"{"voice":true}"#,
+        "not json",
+        r#"{"voice":"relaxed"}"#,
+        r#"{"voice":"sarcastic"}"#,
+        r#"{"voice":"Technical"}"#,
+    ] {
+        assert_eq!(success(run("--stdin", input)), b"relaxed\n");
+    }
+    assert_eq!(
+        success(run("--stdin", r#"{"voice":"technical"}"#)),
+        b"technical\n"
+    );
+    assert!(run("--self-test", "").status.success());
+    assert_eq!(run("--bogus", "").status.code(), Some(1));
+}
+
+#[test]
 fn manifest_failures_are_reported_by_every_consumer() {
     for state in ["absent", "invalid", "unreadable", "valid"] {
         let temp = tempfile::tempdir().unwrap();

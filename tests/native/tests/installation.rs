@@ -334,6 +334,12 @@ fn catalog_counts_installed_skills_and_lists_infrastructure_guidance() {
     assert!(catalog.contains(&format!(
         "| [Infrastructure & performance](#infrastructure--performance) | {rows} |"
     )));
+    assert!(catalog.contains("[`agent-voice`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/agent-voice/SKILL.md)"));
+    assert!(read("CHANGELOG.md").contains("`agent-voice`"));
+    let installation = read("docs/installation.md");
+    assert!(installation.contains("| `voice` |"));
+    assert!(installation.contains("An absent, non-string, or unknown value means `relaxed`."));
+    assert!(read("docs/agents.md").contains("`@skills/agent-voice/SKILL.md` *A review loop that needs the reader waits for their decision*"));
     assert!(catalog.contains(&format!("All {n} skills this package ships")));
     assert!(read("README.md").contains(&format!("{n} reusable skills")));
     assert!(read("docs/installation.md").contains(&format!("| {n} skills (`skills/*/SKILL.md`)")));
