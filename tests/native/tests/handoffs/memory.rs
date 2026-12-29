@@ -1,7 +1,7 @@
 use super::*;
-use std::sync::OnceLock;
+use std::cell::OnceCell;
 
-struct Project(tempfile::TempDir);
+struct Project(tempfile::TempDir, OnceCell<tempfile::TempDir>);
 impl Project {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
@@ -9,7 +9,7 @@ impl Project {
         git(dir, &["init", "-q"]);
         fs::write(dir.join(".gitignore"), ".claude/run/\n.codex/run/\n").unwrap();
         fs::write(dir.join("composer.json"), "{}").unwrap();
-        Self(temp)
+        Self(temp, OnceCell::new())
     }
     fn tool(&self) -> Command {
         let mut cmd = Command::new(bin("ai-team"));
@@ -42,8 +42,7 @@ impl Project {
         );
     }
     fn read(&self, action: &str, opts: &[&str], extra: &[&str], code: i32) -> String {
-        static BIN: OnceLock<tempfile::TempDir> = OnceLock::new();
-        let tools = BIN.get_or_init(|| {
+        let tools = self.1.get_or_init(|| {
             let tmp = tempfile::tempdir().unwrap();
             success(
                 Command::new("rustc")
