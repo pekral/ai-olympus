@@ -2426,9 +2426,15 @@ fn main(){
         run("upstream/lenient", &[], 0),
         "repository=foreign\nreason=no-push-access\nai-policy=none\n"
     );
-    for repo in ["upstream/broken", "upstream/linked"] {
-        assert!(run(repo, &[], 0).contains("ai-policy=unknown\nnot-verified="));
+    let broken = run("upstream/broken", &[], 0);
+    assert!(broken.contains("ai-policy=unknown\nnot-verified="));
+    for folder in ["", ".github/", "docs/"] {
+        for name in ["CONTRIBUTING.md", "PULL_REQUEST_TEMPLATE.md"] {
+            assert!(broken.contains(&format!("not-verified={folder}{name} — the read failed")));
+        }
     }
+    let linked = run("upstream/linked", &[], 0);
+    assert!(linked.contains("ai-policy=unknown\nnot-verified=.github/CONTRIBUTING.md:3 — the guide links to a contribution guide outside the repository: https://example.com/docs/contributions"));
     assert!(run("err/repo", &[], 4).is_empty());
     assert!(run("../repo", &[], 2).is_empty());
 }
