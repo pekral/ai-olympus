@@ -119,6 +119,22 @@ fn the_assignment_catalog_entry_and_walkthrough_guides_resolve() {
 }
 
 #[test]
+fn restored_php_scopes_include_the_shipped_composer_bridge() {
+    assert!(project_root().join("src/Installer.php").is_file());
+    for name in ["rules/laravel/laravel.md", "rules/php/core-standards.md"] {
+        let rule = read(name);
+        let header = rule
+            .strip_prefix("---\n")
+            .unwrap()
+            .split_once("\n---\n")
+            .unwrap()
+            .0;
+        let (_, paths) = header.split_once("\npaths:\n").unwrap();
+        assert_eq!(paths, "  - \"**/*.php\"", "{name}");
+    }
+}
+
+#[test]
 fn restored_manifest_matches_the_installation_guide() {
     let guide = read("docs/installation.md");
     let rules = read("rules/general/general.md");
