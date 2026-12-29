@@ -551,6 +551,34 @@ fn verify_candidate(manifest: Value, expected: &str, observe_outcome: bool) {
         assert_eq!(observe("record", &flags)["recorded"], true);
     };
     record(&["--candidate", candidate]);
+    let pending = observe("summary", &[]);
+    assert_eq!(
+        pending,
+        json!({"records":1,"candidates":1,"misses":0,"pending":1,"unknown":0})
+    );
+    // An outcome observed against a different base cannot close this candidate.
+    let other_base = git(
+        repo,
+        &["commit-tree", "HEAD^{tree}", "-m", "alternate base"],
+    );
+    let wrong = observe(
+        "record",
+        &[
+            "--repository",
+            "demo/app",
+            "--pr",
+            "7",
+            "--head",
+            &head,
+            "--base",
+            &other_base,
+            "--outcome",
+            "review-blocked",
+            "--if-present",
+        ],
+    );
+    assert_eq!(wrong["recorded"], false);
+    assert_eq!(observe("summary", &[]), pending);
     record(&["--outcome", "review-blocked", "--if-present"]);
     assert_eq!(
         observe("summary", &[]),
