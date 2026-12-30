@@ -487,6 +487,12 @@ fn demo_transcript_rejects_private_prompts_without_echoing_them() {
         )
     };
     success(check(&svg));
+    let (start, styled) = svg.split_once("<style>").unwrap();
+    let (_, end) = styled.split_once("</style>").unwrap();
+    let still = check(&format!("{start}{end}"));
+    assert_eq!(still.status.code(), Some(1));
+    assert!(still.stdout.is_empty());
+    assert_eq!(still.stderr, b"animation\n");
     let changed = svg.replace(
         "</svg>",
         r#"<text><tspan class="p">private-user$ </tspan></text></svg>"#,
