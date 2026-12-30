@@ -405,14 +405,18 @@ fn check_project_switch(key: &str, enabled: &str, disabled: &str) {
 fn helper_switch_rejects_untrusted_inputs() {
     check_project_switch("helper-agents", "allowed", "forbidden");
     let tmp = tempfile::tempdir().unwrap();
+    // Argument validation can exit before reading stdin.
+    let input = tmp.path().join("input.json");
+    fs::write(&input, br#"{"voice":false}"#).unwrap();
     for key in [".", "voice", ""] {
-        let out = invoke(
-            Command::new(bin("ai-agent-policy"))
-                .current_dir(tmp.path())
-                .args(["manifest", "--switch", key, "--stdin"]),
-            br#"{"voice":false}"#,
-        );
+        let out = Command::new(bin("ai-agent-policy"))
+            .current_dir(tmp.path())
+            .args(["manifest", "--switch", key, "--stdin"])
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
+            .unwrap();
         assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--switch"));
         expect(out, 1);
     }
     let args = [
