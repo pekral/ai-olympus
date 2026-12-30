@@ -197,6 +197,32 @@ fn capability_guide() {
 }
 
 #[test]
+fn reporting_exclusions_guide() {
+    let text = read("docs/agents.md");
+    for phrase in [
+        "Handoff: `Reporting done` or `Reporting done (no tracker)`.",
+        "└─ Reporting done (tracker comment link) | Reporting done (no tracker) (inline)",
+        "judged on the comment's content, never its author",
+    ] {
+        assert!(!text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "Handoff: `Reporting done`, `Reporting done (already covered)` with the covering comment's URL",
+        "Reporting done (comment link, read back) | Reporting done (already covered) (covering comment URL)",
+        "is admissible evidence; inside that set the skip is judged on the comment's content",
+        "an unconfirmed write is `Blocked` rather than a reported success",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "an unregistered `april` stops the run `Blocked` with the remediation",
+        "no other agent publishes the report in its place",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
