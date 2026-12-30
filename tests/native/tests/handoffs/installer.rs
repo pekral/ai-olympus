@@ -1101,6 +1101,34 @@ fn installed_review_clients_keep_shared_instructions() {
     }
 }
 #[test]
+fn installed_publication_contract_preserves_the_hidden_record_boundary() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for client in [".agents", ".claude"] {
+        let skills = dir.join(client).join("skills");
+        let guide =
+            fs::read_to_string(skills.join("code-review-github/references/cr-wrapper-contract.md"))
+                .unwrap();
+        for marker in [
+            "~/.local/bin/ai-team review-post <skills> <commands>/_shared",
+            "~/.local/bin/ai-team review-resolve",
+            "The request carries no `comments` key.",
+            "Only the value `true` is private.",
+        ] {
+            assert!(guide.contains(marker), "{client}: {marker}");
+        }
+        for name in [
+            "code-review-github/templates/pr-comment-output.md",
+            "code-review/templates/review-output.md",
+        ] {
+            let text = fs::read_to_string(skills.join(name)).unwrap();
+            assert!(text.contains("because hidden HTML is public"));
+            assert!(text.contains("The review carries no inline comment"));
+        }
+    }
+}
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
