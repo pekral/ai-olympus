@@ -277,6 +277,20 @@ fn splinter_history_and_assets() {
 }
 
 #[test]
+fn route_access_history_matches_the_review_step() {
+    let history = read("CHANGELOG.md");
+    let release = history
+        .split_once("## [0.5.2]")
+        .unwrap()
+        .1
+        .split_once("## [0.5.1]")
+        .unwrap()
+        .0;
+    assert!(release.contains("(#586)"));
+    assert!(release.contains("Route Access of Changed Routes"));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
