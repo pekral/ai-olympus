@@ -189,6 +189,60 @@ fn discussed_claims_require_results_and_evidence_before_a_write() {
 }
 
 #[test]
+fn known_points_render_in_the_opening_without_a_finding_count() {
+    let (mut walk, findings) = inputs();
+    let point = json!({"title":"Duplicate update","place":"src/Save.rs:14","issue":"https://github.com/o/r/issues/91","covers":"Both branches apply the update."});
+    let original = render(&walk, &findings).unwrap();
+    walk["known_points"] = json!([point]);
+    let visible = render(&walk, &findings).unwrap();
+    let (opening, rest) = visible.split_once("Actionable comments").unwrap();
+    assert!(
+        opening.contains("Duplicate update")
+            && opening.contains("https://github.com/o/r/issues/91")
+    );
+    assert!(!rest.contains("Duplicate update"));
+    assert_eq!(rest, original.split_once("Actionable comments").unwrap().1);
+    for count in [0, 30, 31] {
+        walk["known_points"] = json!(vec![point.clone(); count]);
+        let result = render(&walk, &findings);
+        if count == 30 {
+            assert!(result.is_ok(), "{result:?}");
+        } else {
+            assert!(result.unwrap_err().contains("known_points"));
+        }
+    }
+}
+
+#[test]
+fn security_known_points_show_only_the_link_and_reject_unverified_fixes() {
+    let (mut walk, findings) = inputs();
+    let link = "https://github.com/o/r/issues/92";
+    let row = json!({"security":true,"issue":link});
+    walk["known_points"] = json!([row]);
+    let output = render(&walk, &findings).unwrap();
+    assert!(output.contains("A security point is covered by the already created task [#92](https://github.com/o/r/issues/92)."));
+    assert_eq!(output.matches(link).count(), 1);
+    assert!(!output.contains("owns it there"));
+    for key in ["title", "place", "covers", "owner", "details", "fix"] {
+        let mut invalid = row.clone();
+        invalid[key] = json!("confidential");
+        walk["known_points"] = json!([invalid]);
+        let error = render(&walk, &findings).unwrap_err();
+        assert!(
+            error.contains("known_points") && !error.contains("confidential"),
+            "{error}"
+        );
+    }
+    let fix = "https://github.com/o/r/pull/42";
+    walk["known_points"] = json!([{"security":true,"issue":link,"fix":fix,"merge_pending":true,"missing_native_link":true}]);
+    let error = render(&walk, &findings).unwrap_err();
+    assert!(
+        error.contains("require the private review state"),
+        "{error}"
+    );
+}
+
+#[test]
 fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {
     let (walk, findings) = inputs();
     let body = render(&walk, &findings).unwrap();
