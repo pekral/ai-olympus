@@ -100,6 +100,103 @@ fn private_plan_guide() {
 }
 
 #[test]
+fn capability_guide() {
+    let security = read("SECURITY.md");
+    let docs = read("docs/agents.md");
+    fn section<'a>(text: &'a str, title: &str) -> &'a str {
+        text.split_once(title)
+            .unwrap()
+            .1
+            .split("\n## ")
+            .next()
+            .unwrap()
+    }
+    let residual = section(&security, "## Agent capability model & residual risk");
+    let files = section(&security, "## Files this package writes");
+    let architecture = section(&docs, "## Architecture constraint");
+    let capability = section(&docs, "## Capability model");
+    let roster = section(&docs, "## Agent roster");
+    let agents = stems("agents", "md");
+    assert!(!agents.is_empty());
+    for name in agents {
+        assert!(roster.contains(&format!("`{name}`")), "{name}");
+    }
+    for command in ["agent-skills bash-guard", "ai-olympus bash-guard"] {
+        for file in ["README.md", "docs/agents.md", "docs/installation.md"] {
+            assert!(!read(file).contains(command), "{file}");
+        }
+        for line in security.lines().filter(|line| line.contains(command)) {
+            assert!(line.starts_with("- **If you ever installed the removed hook, `install` now removes its entry for you.**"));
+        }
+    }
+    for entry in fs::read_dir(project_root().join("src")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        assert!(!matches!(
+            name,
+            "InstallerHookSettings.php" | "BashCommandTokenizer.php"
+        ));
+        assert!(!(name.contains("BashBoundary") && name.ends_with(".php")));
+    }
+    for phrase in [
+        "## Agent capability model & residual risk",
+        "the installer writes no Bash restriction",
+        "without an opt-in flag",
+        "### `--deny-network-bash`",
+        "It narrows the gap; it does not close it.",
+        "this is not an egress control",
+        "a **non-string** item inside `permissions.deny`",
+    ] {
+        assert!(security.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "### `--enforce-agent-bash-boundary`",
+        "\"hooks\": [{ \"type\": \"command\"",
+    ] {
+        assert!(!security.contains(phrase), "{phrase}");
+    }
+    assert!(security.contains("### `--deny-network-bash`"));
+    for phrase in [
+        "**No mechanism makes the boundary per-agent.**",
+        "the only tier that would cover child processes",
+        "**If you ever installed the removed hook, `install` now removes its entry for you.**",
+        "exits `1`",
+        "the error is printed on **every** Bash call until the entry is gone",
+        "Every `install` run now deletes it (issue #6)",
+        "restart the session",
+        "the flag itself wrote `agent-skills bash-guard`",
+        "`…/agent-skills' bash-guard`",
+        "reads `.claude/settings.local.json` on every run",
+        "Cannot parse Claude settings file",
+    ] {
+        assert!(residual.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "deletes hook handlers pointing at the removed `bash-guard`",
+        "read on every run (invalid JSON fails the install)",
+    ] {
+        assert!(files.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "## Architecture constraint",
+        "**This package ships instructions, never a runtime.**",
+        "not a permission engine, a logging daemon, or a consent broker",
+    ] {
+        assert!(docs.contains(phrase), "{phrase}");
+    }
+    for phrase in ["One deliberate exception", "src/AgentBashBoundary"] {
+        assert!(!architecture.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "**Why Bash stays advisory.**",
+        "The second mechanism, a per-agent `PreToolUse` hook, does **not** exist here.",
+        "The per-agent half of the boundary is therefore advisory in full.",
+    ] {
+        assert!(capability.contains(phrase), "{phrase}");
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
