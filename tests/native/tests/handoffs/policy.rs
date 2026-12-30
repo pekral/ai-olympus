@@ -476,3 +476,23 @@ fn configuration_identity_covers_loaded_files_links_and_git_settings() {
     assert!(blocked.stdout.is_empty());
     expect(blocked, 4);
 }
+
+#[test]
+fn demo_transcript_rejects_private_prompts_without_echoing_them() {
+    let svg = fs::read_to_string(super::common::root().join("assets/demo-run.svg")).unwrap();
+    let check = |data: &str| {
+        invoke(
+            Command::new(bin("ai-agent-policy")).arg("demo-transcript"),
+            data.as_bytes(),
+        )
+    };
+    success(check(&svg));
+    let changed = svg.replace(
+        "</svg>",
+        r#"<text><tspan class="p">private-user$ </tspan></text></svg>"#,
+    );
+    let result = check(&changed);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert_eq!(result.stderr, b"prompt\n");
+}
