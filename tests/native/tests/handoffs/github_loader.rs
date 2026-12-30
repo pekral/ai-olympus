@@ -173,6 +173,27 @@ fn github_loader_keeps_trust_boundaries_and_partial_reads() {
     assert_eq!(partial["subIssuesComplete"], false);
     assert_eq!(partial["linkedIssuesComplete"], false);
     assert_eq!(partial["linkedIssues"][0]["relation"], "parent");
+    for (count, complete) in [(49, true), (50, false)] {
+        let mut response = relations("OWNER", false);
+        let nodes = &mut response["data"]["repository"]["issue"]["subIssues"]["nodes"];
+        let child = nodes[0].clone();
+        *nodes = Value::Array(
+            (446..446 + count)
+                .map(|number| {
+                    let mut item = child.clone();
+                    item["number"] = json!(number);
+                    item["url"] = json!(format!("https://github.com/acme/widgets/issues/{number}"));
+                    item
+                })
+                .collect(),
+        );
+        write("relations", response);
+        let out = call(ISSUE, "", false);
+        assert!(out.status.success(), "{out:?}");
+        let page = json(&out.stdout);
+        assert_eq!(page["subIssues"].as_array().unwrap().len(), count);
+        assert_eq!(page["subIssuesComplete"], complete);
+    }
     for assoc in ["NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"] {
         let mentioned = pairs(&load(ISSUE, "", assoc))
             .into_iter()
