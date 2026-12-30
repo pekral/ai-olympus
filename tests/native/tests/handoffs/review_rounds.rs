@@ -90,10 +90,13 @@ impl Review {
         review
     }
     fn run(&self, action: &str, args: &[&str], input: &str) -> std::process::Output {
+        self.run_at(STATE, action, args, input)
+    }
+    fn run_at(&self, path: &str, action: &str, args: &[&str], input: &str) -> std::process::Output {
         invoke(
             Command::new(bin("ai-review-engine"))
                 .current_dir(self.0.path())
-                .args(["review-state", action, "--state", STATE])
+                .args(["review-state", action, "--state", path])
                 .args(args),
             input.as_bytes(),
         )
@@ -557,6 +560,213 @@ fn known_points_require_an_inspected_snapshot_before_any_decision() {
     assert_eq!(review.state(), state);
 }
 
+#[test]
+fn known_point_requires_current_proof_and_reopens_when_the_link_changes() {
+    let review = Review::new(Some(5), false);
+    let dir = review.0.path();
+    let tools = dir.join(".local/bin");
+    fs::create_dir_all(&tools).unwrap();
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|p| p.join("git"))
+        .find(|p| p.is_file())
+        .unwrap();
+    symlink(git, tools.join("git")).unwrap();
+    symlink("/bin/date", tools.join("date")).unwrap();
+    symlink(bin("ai-agent-policy"), tools.join("ai-agent-policy")).unwrap();
+    fs::write(
+        dir.join("origins"),
+        success(
+            Command::new(bin("ai-team"))
+                .arg("security-view")
+                .output()
+                .unwrap(),
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("fixture.rs"),
+        r#"fn main() {
+        if std::env::args().nth(1).as_deref()==Some("security-view"){
+            print!("{}",std::fs::read_to_string("origins").unwrap());
+            return;
+        }
+        let args=std::env::args().skip(1).collect::<Vec<_>>();
+        assert_eq!(args[0],"github-load");
+        assert_eq!(args[2],"--known-proof");
+        let file=match args[1].as_str(){
+        "https://github.com/fixture/shop/pull/7"=>"pr.json",
+        "https://github.com/fixture/shop/issues/11"=>"task.json",
+        "https://github.com/fixture/shop/issues/12"=>"linked.json",
+        _=>panic!(),
+        };
+        println!("{}",std::fs::read_to_string(file).unwrap());
+    }"#,
+    )
+    .unwrap();
+    success(
+        Command::new("rustc")
+            .current_dir(dir)
+            .args(["fixture.rs", "-o", ".local/bin/ai-team"])
+            .output()
+            .unwrap(),
+    );
+    let moderate = report('1', true)
+        .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+        .replace("🔴 Critical 1.", "🟡 Moderate 1.");
+    review.record(&moderate);
+    let before = review.state();
+    let id = before["findings"][0]["finding_id"].as_str().unwrap();
+    let source = "https://github.com/fixture/shop/issues/11";
+    let issue = "https://github.com/fixture/shop/issues/12";
+    let mut pr = json!({"kind":"pr","number":7,"state":"OPEN","url":"https://github.com/fixture/shop/pull/7","title":"Update","body":"","headRefName":"feature","headRefOid":"1".repeat(40),"baseRefOid":"a".repeat(40),"repo":{"nameWithOwner":"fixture/shop","isPrivate":true},"knownProof":{"repositoryId":"1","pullComplete":true},"closingIssues":[{"url":source}],"commits":[]});
+    let task = json!({"kind":"issue","url":source,"linkedIssuesComplete":true,"linkedIssues":[{"url":issue}]});
+    let mut linked = json!({"kind":"issue","url":issue,"state":"OPEN","authorAssociation":"OWNER","title":"Duplicate update","body":"Both branches update the record.","updatedAt":"2026-10-04T10:00:00Z","knownProof":{"repositoryId":"1","itemId":"12","authorType":"User","association":"OWNER","bodyTrusted":true}});
+    let save = |name: &str, data: &Value| fs::write(dir.join(name), data.to_string()).unwrap();
+    save("pr.json", &pr);
+    save("task.json", &task);
+    save("linked.json", &linked);
+    let run = |cmd: &str, args: &[&str]| {
+        Command::new(bin("ai-review-engine"))
+            .current_dir(dir)
+            .env("HOME", dir)
+            .env("PATH", &tools)
+            .env("GIT_ALLOW_PROTOCOL", "")
+            .args(["review-state", cmd, "--state", STATE, "--skills", "."])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let known = |src: &str, url: &str, flags: &[&str]| {
+        run(
+            "known",
+            &[
+                &["--finding", id, "--source", src, "--issue", url][..],
+                flags,
+            ]
+            .concat(),
+        )
+    };
+    for (src, url) in [
+        (source, "https://github.com/other/shop/issues/12"),
+        ("DEMO-1", "https://fixture.invalid/browse/OTHER-2"),
+    ] {
+        assert!(!known(src, url, &["--inspect"]).status.success());
+        assert_eq!(review.state(), before);
+    }
+    for (field, value) in [
+        ("body", json!("Fixes #12")),
+        ("title", json!("Closes gh-012")),
+        ("headRefName", json!("fix-12")),
+        (
+            "commits",
+            json!([{"messageHeadline":"Update","messageBody":"Resolves https://github.com/fixture/shop/issues/12"}]),
+        ),
+        (
+            "commits",
+            json!(vec![json!({"messageHeadline":"x","messageBody":""}); 100]),
+        ),
+    ] {
+        let mut closing = pr.clone();
+        closing[field] = value;
+        save("pr.json", &closing);
+        let refused = known(source, issue, &["--inspect"]);
+        assert!(!refused.status.success(), "{field}: {refused:?}");
+        assert_eq!(review.state(), before);
+    }
+    save("pr.json", &pr);
+    let proof = json(&success(known(source, issue, &["--inspect"])));
+    let digest = proof["digest"].as_str().unwrap();
+    let mark = || {
+        known(
+            source,
+            issue,
+            &[
+                "--covers",
+                "The same update runs twice.",
+                "--snapshot",
+                digest,
+            ],
+        )
+    };
+    linked["body"] = json!("Another problem");
+    save("linked.json", &linked);
+    assert!(!mark().status.success());
+    assert_eq!(review.state(), before);
+    linked["body"] = json!("Both branches update the record.");
+    save("linked.json", &linked);
+    success(mark());
+    assert_eq!(review.state()["findings"][0]["status"], "known");
+    pr["closingIssues"] = json!([{"url":source},{"url":issue}]);
+    save("pr.json", &pr);
+    let result = json(&success(run("evaluate", &[])));
+    assert_eq!(result["counts"]["remaining_blocking"], 1, "{result}");
+    assert_ne!(review.state()["findings"][0]["status"], "known");
+}
+#[test]
+fn known_merge_verification_binds_private_state_to_the_exact_pr_and_head() {
+    let review = Review::new(None, false);
+    let dir = review.0.path();
+    let state = dir.join(STATE);
+    let pr = "https://github.com/fixture/shop/pull/7";
+    let head = "1".repeat(40);
+    let verify = |path: &str, url: &str, sha: &str| {
+        review.run_at(
+            path,
+            "known",
+            &[
+                "--skills",
+                ".",
+                "--verify",
+                "--require-converged",
+                "--pr",
+                url,
+                "--head",
+                sha,
+            ],
+            "",
+        )
+    };
+    review.record(&report('1', false));
+    let before = fs::read(&state).unwrap();
+    success(verify(STATE, pr, &head));
+    assert_eq!(verify(STATE, pr, &"2".repeat(40)).status.code(), Some(4));
+    assert_eq!(
+        verify(STATE, "https://github.com/fixture/shop/pull/9", &head)
+            .status
+            .code(),
+        Some(3)
+    );
+    assert_eq!(
+        verify(".codex/run/missing.json", pr, &head).status.code(),
+        Some(3)
+    );
+    symlink(&state, dir.join(".codex/run/link.json")).unwrap();
+    assert_eq!(
+        verify(".codex/run/link.json", pr, &head).status.code(),
+        Some(3)
+    );
+    assert_eq!(fs::read(&state).unwrap(), before);
+    git(dir, &["add", "-f", STATE]);
+    assert_eq!(verify(STATE, pr, &head).status.code(), Some(3));
+    assert_eq!(fs::read(&state).unwrap(), before);
+    let open = Review::new(None, false);
+    open.record(&report('1', true));
+    open.rejected(
+        "known",
+        &[
+            "--skills",
+            ".",
+            "--verify",
+            "--require-converged",
+            "--pr",
+            pr,
+            "--head",
+            &head,
+        ],
+        "",
+        Some(4),
+    );
+}
 #[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
