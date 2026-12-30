@@ -77,6 +77,30 @@ fn synthetic_memory_migration_preserves_the_installed_roster() {
     }
 }
 
+#[test]
+fn local_step_hides_private_components_and_rejects_file_urls() {
+    let label = |data: &[u8]| invoke(Command::new(bin("ai-agent-policy")).arg("local-step"), data);
+    let result = label(b"https://user:pw@private.example/secret?%74oken=value#private\n");
+    assert!(result.stderr.is_empty());
+    assert_eq!(success(result), b"Local UI step\n");
+    let rejected = label(b"file:///private/example\n");
+    assert_eq!(rejected.status.code(), Some(1));
+    assert!(rejected.stdout.is_empty());
+    let package: serde_json::Value =
+        serde_json::from_slice(&fs::read(super::common::root().join("composer.json")).unwrap())
+            .unwrap();
+    let scripts = package["scripts"]["shell-self-tests"].as_array().unwrap();
+    for command in scripts {
+        for old in [
+            "skills/_shared/screenshot-guard.sh",
+            "skills/code-review-github/scripts/upload-review-asset.sh",
+            "skills/code-review-jira/scripts/upload-attachment.sh",
+        ] {
+            assert!(!command.as_str().unwrap().contains(old));
+        }
+    }
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
