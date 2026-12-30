@@ -640,6 +640,81 @@ fn task_scope_and_effort_share_criteria_and_the_loaded_classifier() {
     );
     assert!(derived.contains("tier-source=classify-risk\n"));
     assert!(derived.contains("count=3\n"));
+    let headings = Command::new(&bin)
+        .arg("assignment-headings")
+        .output()
+        .unwrap();
+    assert!(headings.status.success());
+    assert_eq!(
+        String::from_utf8(headings.stdout).unwrap().trim(),
+        "the rules|what the user must be able to do|pravidla|co musí uživatel umět"
+    );
+    assert!(
+        derived
+            .lines()
+            .any(|line| matches!(line, "tier=FAST" | "tier=STANDARD" | "tier=CRITICAL"))
+    );
+    let original = "<details>\n<summary><strong>Original assignment</strong></summary>\n\n- q1\n# A heading inside\n- q2\n**A bold line**\n- q3\n<summary><strong>The rules</strong></summary>\n- q4\nsrc/Quoted/File.php\n- q5\n\n</details>\n";
+    for (text,criteria,files) in [
+        ("# The rules\n\n- one\n```text\n- two\n- three\nsrc/Late/File.php\n".to_owned(),3,1),
+        ("# The rules\n- one\n~~~text\nsrc/Hidden/File.php\n- hidden\n~~~\n- two\n".to_owned(),2,0),
+        ("# The rules\n- one\n```text\nsrc/Hidden/File.php\n- hidden\n```\n- two\n".to_owned(),2,0),
+        ("# The rules\n- one\n~~~text\n- inside\n```\n- still inside\n~~~\n- after\n".to_owned(),2,0),
+        ("# How we break the rules of the game\n- a\n- b\n# The rules\n- c\n".to_owned(),1,0),
+        ("# The rules\n- a\n- b\nTouch skills/a/SKILL.md and skills/a/SKILL.md, see https://example.com/docs/page.html.\n".to_owned(),2,1),
+        (format!("- own\n\n{original}"),1,0),
+        (format!("# The rules\n\n- own\n\n{original}"),1,0),
+        (format!("# The rules\n\n- own\n\n{original}\n# Out\n- after\n"),1,0),
+        (format!("- own\n\n{original}").replace('\n',"\r\n"),1,0),
+        (format!("- own\n\n{original}").replace("Original assignment","Původní zadání"),1,0),
+        (format!("# The rules\n- own\n\n{}",original.replace("</details>","")),1,0),
+        ("- own\n\n<details>\n<summary><strong>Original assignment</strong></summary>\n- a\n```text\n</details>\n```\n- b\nsrc/Quoted/File.php\n</details>\n- after\n".to_owned(),2,0),
+        ("- own\n\n<details>\n<summary><strong>Original assignment</strong></summary>\n- a\n<details>\n<summary>inner</summary>\n- b\n</details>\n- c\nsrc/Inner.php\n</details>\n- after\n".to_owned(),2,0),
+        ("## The rules\n- one\n## Original assignment\n- a\n# The rules\n- b\n".to_owned(),2,0),
+        ("# The rules\n- one\n# Original assignment\n- a\n## Sub\n- b\nsrc/Quoted/File.php\n# Out\n- after\n".to_owned(),1,0)
+    ]{
+        fs::write(&input,&text).unwrap();
+        let count=call("count-assignment",&[]);
+        for field in [format!("criteria={criteria}"),format!("files={files}"),format!("count={}",criteria+files)]{
+            assert!(count.lines().any(|line|line==field),"{field}: {count} {text}");
+        }
+    }
+    fs::write(&input, "# Rules and limits\n- a\n- b\n- c\n").unwrap();
+    assert!(call("count-assignment", &[]).contains("criteria-source=bullets\n"));
+    let details = |title: &str, items: &str| {
+        format!(
+            "<details open>\n<summary><strong>{title}</strong></summary>\n\n{items}\n\n</details>\n\n"
+        )
+    };
+    fs::write(
+        &input,
+        details("Co musí uživatel umět", "- a")
+            + &details("Pravidla", "- b\n- c")
+            + &details("Co teď neděláme", "- d\n- e\n- f\n- g"),
+    )
+    .unwrap();
+    let counted = call("count-assignment", &[]);
+    assert!(counted.contains("criteria=3\ncriteria-source=sections\n"));
+    for (size, tier, expected) in [
+        (5, "STANDARD", "small"),
+        (6, "FAST", "medium"),
+        (6, "CRITICAL", "large"),
+    ] {
+        fs::write(&input, "- item\n".repeat(size)).unwrap();
+        let result = call("derive-effort", &["--tier", tier]);
+        assert_eq!(result, call("derive-effort", &["--tier", tier]));
+        for term in [
+            "method=files-and-criteria",
+            "thresholds=small<=5 medium<=10 large>=11",
+            &format!("label=effort: {expected}"),
+            &format!("count={size}"),
+        ] {
+            assert!(result.lines().any(|line| line == term), "{result}");
+        }
+        if tier == "CRITICAL" {
+            assert!(result.contains("tier-raise=yes\n"));
+        }
+    }
     for (count, tier, size) in [
         (5, "FAST", "small"),
         (5, "CRITICAL", "medium"),
