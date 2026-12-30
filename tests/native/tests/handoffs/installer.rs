@@ -469,6 +469,9 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
             "**Critical out-of-scope findings:**",
             "any filed out-of-scope issue",
             "**Out-of-scope observations:**",
+            "--method GET",
+            "--no-ext-diff",
+            "check budget reached",
         ] {
             assert!(!reviewer.contains(retired), "{client}: {retired}");
         }
