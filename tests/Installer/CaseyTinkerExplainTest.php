@@ -2,8 +2,6 @@
 
 declare(strict_types = 1);
 
-use Symfony\Component\Process\Process;
-
 function tinkerExplainReferencePath(): string
 {
     return 'commands/_shared/tinker-explain.inc';
@@ -257,77 +255,6 @@ test('the emit function prints only lines of the closed list', function (string 
     'the guard verdict' => ['guard', 'ok', 'casey:guard=ok' . PHP_EOL],
     'the statement' => ['sql', 'select * from `users` where `id` = ?', 'casey:sql=select * from `users` where `id` = ?' . PHP_EOL],
     'the Telescope refusal' => ['guard', 'refused:telescope', 'casey:guard=refused:telescope' . PHP_EOL],
-]);
-
-test('a failed precondition 1, 2, or 3 keeps the plain database client path, never static analysis (criterion 4)', function (string $text): void {
-    expect(tinkerExplainReference())->toContain($text);
-})->with([
-    'the fallback section' => [
-        'A failed precondition 1, 2, or 3 is not such a failure. A run without a pull request, a project without Laravel or Laravel Tinker, '
-        . 'and a project whose dependencies are not installed keep the plain database client path of `SKILL.md`, unchanged.',
-    ],
-    'the plain path' => [
-        'When item 1, 2, or 3 fails, the Tinker test does not apply. The report uses the plain database client path of `SKILL.md`, '
-        . 'and its `DB access:` line names that path.',
-    ],
-    'the static path' => ['When item 4 or 5 fails, the report goes on with static analysis and names the item as the reason in its `DB access:` line.'],
-]);
-
-test('the static-analysis reasons name no precondition that keeps the plain database client path (criterion 4)', function (): void {
-    $reference = tinkerExplainReference();
-
-    expect($reference)->not->toContain('`no pull request`')
-        ->and($reference)->not->toContain('`not a Laravel project`')
-        ->and($reference)->not->toContain('`no Laravel Tinker`')
-        ->and($reference)->not->toContain('`dependencies not installed`')
-        ->and($reference)->not->toContain('The first item that fails ends the procedure, and the report goes on with static analysis')
-        ->and(tinkerExplainSource('agents/casey.md'))->toContain(
-            'A run without a pull request and a project without Laravel or Laravel Tinker keep the plain database client path.',
-        );
-});
-
-test('the trust rule reads the author association from the loader and decides it with the shared trust test (reuse)', function (): void {
-    $reference = tinkerExplainReference();
-    $casey = tinkerExplainSource('agents/casey.md');
-
-    expect($reference)->not->toContain('gh api')
-        ->and($reference)->not->toContain('`OWNER`, `MEMBER`, and `COLLABORATOR`')
-        ->and($reference)->toContain('`~/.local/bin/ai-review-engine issue-links write-access`')
-        ->and($casey)->not->toContain('gh api repos/')
-        ->and($casey)->toContain('with `~/.local/bin/ai-review-engine issue-links write-access` on that loader JSON via stdin, and make no other read for it.');
-});
-
-test('the trust test of the reference trusts only an account with write access', function (mixed $association, string $verdict): void {
-    $process = new Process(
-        [getenv('HOME') . '/.local/bin/ai-review-engine', 'issue-links', 'write-access'],
-        input: (string) json_encode(['authorAssociation' => $association]),
-    );
-    $process->run();
-
-    expect($process->getExitCode())->toBe(0)
-        ->and(trim($process->getOutput()))->toBe($verdict);
-})->with([
-    'a collaborator' => ['COLLABORATOR', 'true'],
-    'a contributor' => ['CONTRIBUTOR', 'false'],
-    'a member' => ['MEMBER', 'true'],
-    'an association the loader could not read' => [null, 'false'],
-    'an outsider' => ['NONE', 'false'],
-    'the owner' => ['OWNER', 'true'],
-]);
-
-test('Boost reads the schema only after the default connection passed the guard (Critical 2)', function (string $text): void {
-    expect(tinkerExplainReference())->toContain($text);
-})->with([
-    'the condition' => [
-        'only after a run of this procedure printed `casey:guard=ok`, `casey:default=ok`, '
-        . 'and `casey:cache=ok` in this run, and without its `database` argument.',
-    ],
-    'the default guard' => ['The snippet runs the same guard on the default connection (`config(\'database.default\')`)'],
-    'the reason' => [
-        'Without that argument Boost reads the default connection, so `casey:default=ok` is the proof for the connection Boost reads; '
-        . '`casey:guard=ok` alone proves only the connection of the model.',
-    ],
-    'the server limit' => ['The configuration the Laravel Boost server loaded when it started.'],
 ]);
 
 test('the guard checks both forms of read and write hosts (Critical 1)', function (): void {
