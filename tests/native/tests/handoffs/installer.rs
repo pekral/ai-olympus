@@ -472,6 +472,7 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
             "--method GET",
             "--no-ext-diff",
             "check budget reached",
+            "one-level nesting rule",
             "it holds the only saved copy of an uncommitted fix",
             "names, under `.claude/run/feedback/`, with `cat >`.",
             "feedback-loop.sh --",
