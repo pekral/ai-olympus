@@ -364,6 +364,163 @@ fn review_config_uses_the_default_branch_even_after_resume() {
 }
 
 #[test]
+fn dismissal_reloads_the_human_rejection_for_this_exact_finding() {
+    let review = Review::new(Some(5), false);
+    let dir = review.0.path();
+    let tools = dir.join(".local/bin");
+    fs::create_dir_all(&tools).unwrap();
+    symlink(bin("ai-agent-policy"), tools.join("ai-agent-policy")).unwrap();
+    fs::write(
+        dir.join("origins"),
+        success(
+            Command::new(bin("ai-team"))
+                .arg("security-view")
+                .output()
+                .unwrap(),
+        ),
+    )
+    .unwrap();
+    fs::write(dir.join("fixture.rs"), r#"fn main() {
+        if std::env::args().nth(1).as_deref()==Some("security-view"){
+            print!("{}",std::fs::read_to_string("origins").unwrap());
+            return;
+        }
+        assert_eq!(std::env::args().skip(1).collect::<Vec<_>>(),["github-load","https://github.com/fixture/shop/pull/7"]);
+        println!("{}",std::fs::read_to_string("pr.json").unwrap());
+    }"#).unwrap();
+    success(
+        Command::new("rustc")
+            .current_dir(dir)
+            .args(["fixture.rs", "-o", ".local/bin/ai-team"])
+            .output()
+            .unwrap(),
+    );
+    let moderate = report('1', true)
+        .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+        .replace("🔴 Critical 1.", "🟡 Moderate 1.");
+    review.record(&moderate);
+    let before = review.state();
+    let id = before["findings"][0]["finding_id"].as_str().unwrap();
+    let url = "https://github.com/fixture/shop/pull/7#issuecomment-42";
+    let args = ["--finding", id, "--comment", url];
+    let dismiss = |rows: Value, number: u64, extra: &[&str]| {
+        fs::write(dir.join("pr.json"),json!({"kind":"pr","number":number,"repo":{"nameWithOwner":"fixture/shop"},"comments":rows}).to_string()).unwrap();
+        Command::new(bin("ai-review-engine"))
+            .current_dir(dir)
+            .env("HOME", dir)
+            .args(["review-state", "dismiss", "--state", STATE])
+            .args(args)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let owner = json!({"url":url,"body":format!("Reject {id}"),"authorAssociation":"OWNER"});
+    for rows in [
+        json!([]),
+        json!([owner, owner]),
+        json!([{"url":url,"body":id}]),
+        json!([{"url":url,"body":id,"authorAssociation":"CONTRIBUTOR"}]),
+        json!([{"url":url,"body":"Reject a different finding","authorAssociation":"OWNER"}]),
+        json!([{"url":url,"body":format!("<!-- cr-comment:actor=bot --> {id}"),"authorAssociation":"OWNER"}]),
+    ] {
+        let out = dismiss(rows, 7, &[]);
+        assert_eq!(out.status.code(), Some(4), "{out:?}");
+        assert_eq!(review.state(), before);
+    }
+    assert_eq!(dismiss(json!([owner]), 8, &[]).status.code(), Some(4));
+    assert!(
+        !dismiss(json!([owner]), 7, &["--association", "OWNER"])
+            .status
+            .success()
+    );
+    assert_eq!(review.state(), before);
+    success(dismiss(json!([owner]), 7, &[]));
+    assert_eq!(review.state()["findings"][0]["status"], "dismissed");
+    review.record(&moderate.replace(&"1".repeat(40), &"2".repeat(40)));
+    let state = review.state();
+    assert_eq!(state["findings"][0]["finding_id"], id);
+    assert_ne!(state["findings"][0]["status"], "dismissed");
+}
+
+#[test]
+fn delta_scope_keeps_unseen_blockers_and_requires_full_recheck() {
+    let review = Review::new(Some(4), false);
+    let dir = review.0.path();
+    let scope = |paths: &str| {
+        fs::write(dir.join("changes"), paths).unwrap();
+        review.ok("scope", &["--changed-files", "changes"], "")
+    };
+    assert_eq!(scope("src/example.rs\n")["scope"], "full");
+    let first = report('1', true);
+    let missing = first
+        .lines()
+        .filter(|l| !l.contains("**Evidence:**"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    review.rejected(
+        "record",
+        &[
+            "--skills",
+            ".",
+            "--input",
+            "-",
+            "--changed-files",
+            "changes",
+        ],
+        &missing,
+        None,
+    );
+    review.record(&first);
+    let clean = report('2', false);
+    let result = scope("src/other.rs\n.\nsrc/other.rs\n");
+    assert_eq!(result["scope"], "full");
+    assert_eq!(result["delta"]["files"], 1);
+    assert!(
+        result["reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("open-finding-outside-delta"))
+    );
+    let limited = scope("src/example.rs\n");
+    assert_eq!(limited["scope"], "delta", "{limited}");
+    fs::write(dir.join("changes"), "src/other.rs\n").unwrap();
+    let carried = review.record(&clean);
+    assert_eq!(carried["counts"]["remaining_blocking"], 1, "{carried}");
+    assert_eq!(scope("src/other.rs\n")["scope"], "full");
+    assert_eq!(review.record(&report('3', false))["verdict"], "converged");
+    let sensitive = scope("app/Http/Middleware/Authenticate.php\n");
+    assert_eq!(sensitive["scope"], "full", "{sensitive}");
+    let capped = Review::new(Some(1), false);
+    for rev in ['a', 'b', 'c'] {
+        assert_eq!(capped.record(&report(rev, false))["verdict"], "converged");
+    }
+}
+
+#[test]
+fn review_identity_survives_line_moves_and_reopening() {
+    let review = Review::new(Some(10), false);
+    review.record(&report('1', true));
+    let id = review.state()["findings"][0]["finding_id"].clone();
+    assert!(id.is_string());
+    let moved = report('2', true).replace("src/example.rs:42", "src/example.rs:95");
+    review.record(&moved);
+    let state = review.state();
+    assert_eq!(state["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(state["findings"][0]["finding_id"], id);
+    assert_eq!(state["rounds"][1]["new"], 0);
+    assert_eq!(review.record(&report('3', false))["verdict"], "converged");
+    review.record(&report('4', true));
+    let reopened = review.state();
+    assert_eq!(reopened["findings"][0]["finding_id"], id);
+    assert_eq!(reopened["rounds"][3]["new"], 0);
+    assert_eq!(reopened["rounds"][3]["reopened"], 1, "{reopened}");
+    let other = report('5', true).replace("src/example.rs:42", "src/other.rs:42");
+    review.record(&other);
+    let state = review.state();
+    assert_eq!(state["findings"].as_array().unwrap().len(), 2);
+    assert_ne!(state["findings"][1]["finding_id"], id);
+}
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [
