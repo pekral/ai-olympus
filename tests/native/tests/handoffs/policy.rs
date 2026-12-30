@@ -101,6 +101,73 @@ fn local_step_hides_private_components_and_rejects_file_urls() {
     }
 }
 
+#[test]
+fn documentation_site_publishes_only_the_selected_pages_and_assets() {
+    use super::common::root;
+    use serde_json::{Value, json};
+    let read = |path: &str| fs::read_to_string(root().join(path)).unwrap();
+    let config: Value = serde_json::from_str(
+        &read("_config.yml")
+            .lines()
+            .skip_while(|line| line.starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .unwrap();
+    let composer: Value = serde_json::from_str(&read("composer.json")).unwrap();
+    assert_eq!(composer["homepage"], "https://pekral.github.io/ai-olympus/");
+    let mut pages = json!({});
+    for page in [
+        "README.md",
+        "docs/agents.md",
+        "docs/commands.md",
+        "docs/installation.md",
+        "docs/rules.md",
+        "docs/skills.md",
+        "docs/workflows.md",
+    ] {
+        pages[page] = Value::String(read(page));
+    }
+    let listed = success(
+        Command::new("git")
+            .current_dir(root())
+            .args([
+                "ls-files",
+                "-co",
+                "--exclude-standard",
+                "-z",
+                "--",
+                ".",
+                ":!docs/memory/**",
+            ])
+            .output()
+            .unwrap(),
+    );
+    let names = String::from_utf8(listed).unwrap();
+    let files = names
+        .split_terminator('\0')
+        .filter(|p| root().join(p).is_file())
+        .collect::<Vec<_>>();
+    let excluded = [
+        "skills/security-review/datasets",
+        "tests",
+        "docs/memory",
+        "docs/marketing",
+        "assets/agents/preview.html",
+    ];
+    for path in excluded {
+        assert!(
+            root().join(path).is_dir() || root().join(path).is_file(),
+            "{path}"
+        );
+    }
+    let input = json!({"config":config,"homepage":composer["homepage"],"pages":pages,"summary":read("llms.txt"),"files":files,"required_assets":["assets/demo-run.gif","assets/demo-run.svg","assets/agents/thumbnails/krang.png"],"required_exclusions":excluded});
+    success(invoke(
+        Command::new(bin("ai-agent-policy")).arg("documentation-site"),
+        &serde_json::to_vec(&input).unwrap(),
+    ));
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
