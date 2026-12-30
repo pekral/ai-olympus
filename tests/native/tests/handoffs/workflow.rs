@@ -48,6 +48,27 @@ fn redesign_routes_once_before_implementation_at_every_tier() {
 }
 
 #[test]
+fn review_tier_is_preserved_in_every_round() {
+    for (arguments, expected) in [
+        ("--tier CRITICAL", "escalated"),
+        ("--tier CRITICAL --hotfix", "escalated"),
+        ("--tier FAST", "default"),
+        ("--tier CRITICAL --escalated-from STANDARD", "escalated"),
+        ("--tier STANDARD", "default"),
+        ("--tier FAST --thorough", "escalated"),
+    ] {
+        let plan = json(&success(
+            Command::new(bin("ai-team"))
+                .arg("route")
+                .args(arguments.split_whitespace())
+                .output()
+                .unwrap(),
+        ));
+        assert_eq!(plan["loop_model_tier"], expected, "{arguments}");
+    }
+}
+
+#[test]
 fn the_installed_route_scenarios_cover_escalation_and_deterministic_stages() {
     let output = success(
         Command::new(bin("ai-team"))
@@ -65,6 +86,10 @@ fn the_installed_route_scenarios_cover_escalation_and_deterministic_stages() {
     );
     for phrase in [
         "FAST runs one agent and validates deterministically",
+        "CRITICAL escalates every fix and review round from round 1",
+        "STANDARD keeps the fix and review rounds at the default tier",
+        "FAST keeps the fix and review rounds at the default tier",
+        "a declared HOTFIX never lowers the CRITICAL loop tier",
         "STANDARD adds the review at the default model tier",
         "CRITICAL escalates the model and validates before review",
         "CRITICAL with a security question analyses first",
