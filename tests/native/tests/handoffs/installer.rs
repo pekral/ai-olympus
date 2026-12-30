@@ -570,6 +570,28 @@ fn installed_reporting_keeps_the_operator_edit_bound_to_one_comment() {
 }
 
 #[test]
+fn installed_scope_rule_owns_the_assignment_boundary() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for client in [".claude", ".codex"] {
+        let text = fs::read_to_string(
+            dir.join(client)
+                .join("rules/compound-engineering/general.md"),
+        )
+        .unwrap();
+        for phrase in [
+            "## The assignment is the scope",
+            "**Change nothing outside the assignment.**",
+            "**The one exception is security.**",
+            "**Record everything else; implement none of it.**",
+        ] {
+            assert_eq!(text.matches(phrase).count(), 1, "{client}: {phrase}");
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
