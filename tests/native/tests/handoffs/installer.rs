@@ -442,6 +442,30 @@ fn installed_review_agents_keep_their_distinct_write_permissions() {
 }
 
 #[test]
+fn installed_sweep_protocol_preserves_ambiguous_holders() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for (client, commands) in [(".claude", "command-support"), (".codex", "commands")] {
+        let base = dir.join(client).join(commands).join("_shared");
+        let krang = fs::read_to_string(base.join("krang-workflow.inc")).unwrap();
+        assert!(krang.contains("orchestration/stale-run-recovery.inc"));
+        let sweep = fs::read_to_string(base.join("orchestration/stale-run-recovery.inc")).unwrap();
+        assert!(sweep.contains("it deletes only on positive proof of death"));
+        assert!(sweep.contains("EPERM"));
+        assert!(sweep.contains("first 5 lines"));
+        let concurrency = fs::read_to_string(
+            dir.join(client)
+                .join("rules/compound-engineering/concurrency.md"),
+        )
+        .unwrap();
+        assert!(concurrency.contains(
+            "treat the lock as held by a live run and report the inconclusive corroboration"
+        ));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
