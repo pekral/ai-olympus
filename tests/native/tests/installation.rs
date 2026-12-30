@@ -223,6 +223,28 @@ fn reporting_exclusions_guide() {
 }
 
 #[test]
+fn planner_guide() {
+    let text = read("docs/agents.md");
+    assert!(!text.contains("shared-resource entries of the project memory"));
+    let text = read("CHANGELOG.md");
+    assert!(text.contains("(#369)"));
+    assert!(text.contains("after at most three decisions in total, the first included, when the blocker is a unit of the request"));
+    let text = read("docs/agents.md");
+    assert!(text.contains("Before it dispatches a step, `krang` also decides"));
+    let text = read("CHANGELOG.md");
+    assert!(text.contains("a file, a branch, a ledger, or a tree of a live run waits"));
+    for path in ["AGENTS.md", "CLAUDE.md"] {
+        assert!(read(path).contains("ai-quality-gate olympus-run --exclusive --command"));
+    }
+    assert!(
+        !project_root()
+            .join("commands/_shared/gate-record.sh")
+            .try_exists()
+            .unwrap()
+    );
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
