@@ -880,6 +880,122 @@ fn delta_depth_requires_a_small_exact_text_change() {
     assert_eq!(depth(file, small)["depth"], "full");
 }
 #[test]
+fn post_cap_review_keeps_full_depth_even_on_a_small_delta() {
+    let guide = fs::read_to_string(root().join("docs/agents.md")).unwrap();
+    for phrase in [
+        "fix and review only the listed security findings",
+        "the review reports only them and any new Critical",
+        "limited to the security findings",
+        "limited to them",
+    ] {
+        assert!(!guide.contains(phrase));
+    }
+    let review = Review::new(Some(1), false);
+    assert_eq!(review.record(&report('1', false))["verdict"], "converged");
+    fs::write(review.0.path().join("numstat"), "1\t0\tsrc/example.rs\n").unwrap();
+    let result = review.ok(
+        "scope",
+        &["--changed-files", "changes", "--numstat", "numstat"],
+        "",
+    );
+    assert_eq!(result["depth"], "full", "{result}");
+    assert!(
+        result["depth_reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("past-the-cap")),
+        "{result}"
+    );
+}
+#[test]
+fn operator_round_requires_escalation_and_keeps_security_blocking() {
+    let review = Review::new(Some(1), false);
+    let args = [
+        "--skills",
+        ".",
+        "--input",
+        "-",
+        "--changed-files",
+        "changes",
+        "--operator-round",
+    ];
+    review.rejected("record", &args, &report('1', false), Some(4));
+    for rev in ['1', '2', '3'] {
+        review.record(&report(rev, false));
+        review.late(&report(rev, true));
+    }
+    assert_eq!(review.state()["escalation_reason"], "security-rounds-spent");
+    let next = report('4', false);
+    review.rejected("record", &args[..6], &next, Some(5));
+    let mut retired = args;
+    retired[6] = "--operator-authorised";
+    review.rejected("record", &retired, &next, Some(1));
+    assert_eq!(review.ok("record", &args, &next)["verdict"], "converged");
+    let late = review.late(&report('4', true));
+    assert_eq!(late["verdict"], "escalated");
+    assert_eq!(late["counts"]["security_blocking"], 1);
+    let mut state = review.state();
+    assert_eq!(
+        state["operator_rounds"],
+        json!([{"iteration":4,"actor":"operator","after":"security-rounds-spent"}])
+    );
+    state["operator_rounds"][0]["actor"] = json!("comment");
+    fs::write(review.0.path().join(STATE), state.to_string()).unwrap();
+    review.rejected("record", &args, &report('5', false), None);
+}
+#[test]
+fn dispatched_review_uses_the_feature_revision_even_on_main() {
+    let review = Review::new(Some(4), false);
+    let dir = review.0.path();
+    git(dir, &["switch", "-qc", "feature"]);
+    let commit = || {
+        git(dir, &["add", "src", "app"]);
+        git(dir, &["commit", "-qm", "fixture"]);
+        git(dir, &["rev-parse", "HEAD"])
+    };
+    fs::create_dir_all(dir.join("app/Http/Middleware")).unwrap();
+    fs::create_dir(dir.join("src")).unwrap();
+    fs::write(dir.join("src/A.php"), "example\n").unwrap();
+    let base = commit();
+    let path = "app/Http/Middleware/Authenticate.php";
+    fs::write(dir.join(path), "fixture\n").unwrap();
+    let head = commit();
+    git(dir, &["mv", path, "src/B.php"]);
+    let renamed = commit();
+    git(dir, &["switch", "-q", "main"]);
+    review.record(&report('1', false).replace(&"1".repeat(40), base.trim()));
+    let scope = |from: &str, to: &str| {
+        let range = format!("{}..{}", from.trim(), to.trim());
+        for (file, flag) in [("changes", "--name-only"), ("stats", "--numstat")] {
+            fs::write(
+                dir.join(file),
+                git(dir, &["diff", "--no-renames", flag, &range]),
+            )
+            .unwrap();
+        }
+        review.ok(
+            "scope",
+            &["--changed-files", "changes", "--numstat", "stats"],
+            "",
+        )
+    };
+    let actual = scope(&base, &head);
+    assert_eq!(actual["depth"], "full");
+    assert!(
+        actual["depth_reasons"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("security-surface"))
+    );
+    assert_eq!(actual["delta"], json!({"files":1,"lines":1}));
+    let symbolic = scope(&base, "HEAD");
+    assert_eq!(symbolic["depth"], "light");
+    assert_eq!(symbolic["delta"], actual["delta"]);
+    let moved = scope(&head, &renamed);
+    assert_eq!(moved["depth"], "full");
+    assert_eq!(moved["delta"], json!({"files":2,"lines":2}));
+}
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [

@@ -464,6 +464,7 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
         .join("\n");
         assert!(!reviewer.contains("never to pass `--create`"), "{client}");
         for retired in [
+            "--operator-authorised",
             "maxIterations = 3",
             "Round 3 — the deferral boundary",
             "out-of-scope handoff",
