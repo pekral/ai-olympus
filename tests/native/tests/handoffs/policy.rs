@@ -500,6 +500,31 @@ fn queue_parallelism_uses_the_trusted_manifest() {
 }
 
 #[test]
+fn installed_krang_protocols_never_repeat_the_automatic_audit_entry() {
+    let project = super::installer::project();
+    super::installer::install(project.path(), &[]);
+    for client in [".claude/command-support", ".codex/commands"] {
+        let shared = project.path().join(client).join("_shared");
+        let protocols = shared.join("orchestration");
+        assert!(shared.join("krang-workflow.inc").is_file());
+        assert!(protocols.join("fast-run.inc").is_file());
+        for dir in [shared, protocols] {
+            for entry in fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_some_and(|ext| ext == "inc") {
+                    let text = fs::read_to_string(&path).unwrap();
+                    assert!(
+                        !text.contains("each write of *Closing a `FAST` run* step 3"),
+                        "{}",
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn audit_at_action_time_preserves_the_actual_result() {
     let history = include_str!("../../../../CHANGELOG.md");
     assert!(
