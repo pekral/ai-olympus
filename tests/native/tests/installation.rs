@@ -331,6 +331,57 @@ fn route_access_history_matches_the_review_step() {
 }
 
 #[test]
+fn krang_start_guide() {
+    let section = "Starting the orchestrator — the top-level role and the nested hand-over";
+    let readme = read("README.md");
+    let docs = read("docs/agents.md");
+    assert_eq!(readme.matches(section).count(), 1);
+    assert_eq!(docs.matches(section).count(), 3);
+    for command in [
+        "claude --agent krang \"resolve https://github.com/owner/repo/issues/123\"",
+        "Follow .codex/commands/_shared/krang-workflow.inc as krang and resolve https://github.com/owner/repo/issues/123",
+    ] {
+        assert_eq!(readme.matches(command).count(), 1);
+    }
+    for old in [
+        "cannot spawn their own subagents",
+        "single nesting level",
+        "one-level limit",
+        "one-level nesting",
+        "third nesting level",
+    ] {
+        assert!(!docs.contains(old));
+    }
+    let paths = std::process::Command::new("git")
+        .current_dir(project_root())
+        .args([
+            "ls-files",
+            "-z",
+            "--",
+            "README.md",
+            "docs/*.md",
+            ":!docs/memory/**",
+        ])
+        .output()
+        .unwrap();
+    assert!(paths.status.success());
+    let names = String::from_utf8(paths.stdout).unwrap();
+    assert!(names.split_terminator('\0').any(|p| p == "docs/agents.md"));
+    for path in names.split_terminator('\0') {
+        let text = read(path);
+        for phrase in [
+            "Delegate this request to the `krang` agent",
+            "Never run the steps in the main session instead",
+            "registered `krang` agent",
+            "@krang ",
+            "Use the krang agent",
+        ] {
+            assert!(!text.contains(phrase), "{path}: {phrase}");
+        }
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
