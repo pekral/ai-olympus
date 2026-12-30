@@ -161,11 +161,17 @@ fn documentation_site_publishes_only_the_selected_pages_and_assets() {
             "{path}"
         );
     }
-    let input = json!({"config":config,"homepage":composer["homepage"],"pages":pages,"summary":read("llms.txt"),"files":files,"required_assets":["assets/demo-run.gif","assets/demo-run.svg","assets/agents/thumbnails/krang.png"],"required_exclusions":excluded});
-    success(invoke(
-        Command::new(bin("ai-agent-policy")).arg("documentation-site"),
-        &serde_json::to_vec(&input).unwrap(),
-    ));
+    let mut input = json!({"config":config,"homepage":composer["homepage"],"pages":pages,"summary":read("llms.txt"),"files":files,"required_assets":["assets/demo-run.gif","assets/demo-run.svg","assets/agents/thumbnails/krang.png"],"required_exclusions":excluded});
+    let validate = |doc: &Value| {
+        invoke(
+            Command::new(bin("ai-agent-policy")).arg("documentation-site"),
+            &serde_json::to_vec(doc).unwrap(),
+        )
+    };
+    success(validate(&input));
+    let page = &mut input["pages"]["README.md"];
+    *page = json!(format!("{}\n\n[Skills](skills/)\n", page.as_str().unwrap()));
+    success(validate(&input));
 }
 
 fn policy(dir: &Path, args: &[&str]) -> Output {
