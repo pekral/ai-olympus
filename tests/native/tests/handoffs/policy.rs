@@ -308,6 +308,51 @@ fn composer_lock_update_requires_a_full_history_range() {
     assert_eq!(scan(&base, "HEAD").status.code(), Some(1));
 }
 
+#[test]
+fn interactive_switch_reads_only_the_default_branch() {
+    let docs = fs::read_to_string(super::common::root().join("docs/installation.md")).unwrap();
+    for phrase in [
+        "**Interactive testing is on by default.**",
+        "{ \"extra\": { \"ai-olympus\": { \"interactive-testing\": false } } }",
+        "The installer never writes the key, so the documented default (`true`) applies until you set it.",
+        "read from the default branch, so a pull request that sets it takes effect only after it is merged",
+        "The code review, the security review, the tests, and CI do not change.",
+    ] {
+        assert!(docs.contains(phrase), "{phrase}");
+    }
+    check_project_switch("interactive-testing", "on", "off");
+    let tmp = tempfile::tempdir().unwrap();
+    let args = ["manifest", "--switch", "interactive-testing", "--bogus"];
+    expect(policy(tmp.path(), &args), 1);
+}
+
+fn check_project_switch(key: &str, enabled: &str, disabled: &str) {
+    let manifest =
+        |value: bool| serde_json::json!({"extra":{"ai-olympus":{(key):value}}}).to_string();
+    let off = manifest(false);
+    let on = manifest(true);
+    let empty = r#"{"extra":{"ai-olympus":{}}}"#;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    for (trusted, local, state, source) in [
+        (empty, off.as_str(), enabled, "default"),
+        (off.as_str(), on.as_str(), disabled, "manifest"),
+        ("{ not json", off.as_str(), enabled, "unreadable"),
+    ] {
+        write(dir, "composer.json", trusted);
+        git(dir, &["add", "composer.json"]);
+        git(dir, &["commit", "-qm", "Project configuration"]);
+        git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        write(dir, "composer.json", local);
+        let output = policy(dir, &["manifest", "--switch", key]);
+        assert_eq!(
+            success(output),
+            format!("{key}={state}\nsource={source}\n").as_bytes()
+        );
+    }
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
