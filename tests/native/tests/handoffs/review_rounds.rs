@@ -294,6 +294,76 @@ print!("{}",std::fs::read_to_string(&args[1]).unwrap());
     }
 }
 #[test]
+fn review_config_uses_the_default_branch_even_after_resume() {
+    let docs = fs::read_to_string(root().join("docs/agents.md")).unwrap();
+    assert!(
+        docs.contains("`maxIterations` from the manifest key `review.max-iterations`, default 2")
+    );
+    assert!(!docs.contains("maxIterations = 3"));
+    assert!(!docs.contains("Round 3 — the deferral boundary"));
+    let review = Review::new(None, false);
+    let args = ["--repo", "fixture/shop", "--pr", "7"];
+    let dir = review.0.path();
+    let manifest = |cap: Value, threshold: &str| {
+        let config = json!({"review":{"max-iterations":cap,"blocking-threshold":threshold}});
+        fs::write(
+            dir.join("composer.json"),
+            json!({"extra":{"ai-olympus":config}}).to_string(),
+        )
+        .unwrap();
+    };
+    let resume = || review.ok("init", &args, "");
+    manifest(json!(10), "low");
+    let status = resume();
+    assert_eq!(status["max_iterations"], 2);
+    assert_eq!(status["blocking_threshold"], "critical");
+    for (cap, expected) in [
+        (json!(1), 1),
+        (json!(10), 10),
+        (json!(11), 2),
+        (json!(0), 2),
+        (json!(-1), 2),
+        (json!(2.5), 2),
+        (json!("4"), 2),
+        (json!(true), 2),
+    ] {
+        manifest(cap, "high");
+        git(dir, &["add", "composer.json"]);
+        git(dir, &["commit", "-qm", "Trusted manifest"]);
+        git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        manifest(json!(8), "low");
+        let status = resume();
+        assert_eq!(status["max_iterations"], expected);
+        assert_eq!(status["blocking_threshold"], "high");
+    }
+    review.record(&report('a', true));
+    let before = review.state();
+    let status = resume();
+    assert_eq!(status["resumed"], true);
+    assert_eq!(status["iteration"], 1);
+    assert_eq!(review.state(), before);
+    review.rejected("init", &["--repo", "fixture/shop", "--pr", "8"], "", None);
+    for corrupt in [
+        "{".to_owned(),
+        {
+            let mut state = before.clone();
+            state["iteration"] = json!(0);
+            state.to_string()
+        },
+        {
+            let mut state = before.clone();
+            state["rounds"] = json!([]);
+            state["status"] = json!("converged");
+            state.to_string()
+        },
+    ] {
+        fs::write(dir.join(STATE), corrupt).unwrap();
+        review.rejected("init", &args, "", None);
+        review.rejected("evaluate", &["--skills", "."], "", None);
+    }
+}
+
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [
