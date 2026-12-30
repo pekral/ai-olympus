@@ -263,6 +263,26 @@ else if env::var("FAIL").unwrap()=="write"{eprintln!("permission denied");std::p
 
 #[test]
 fn composer_lock_update_requires_a_full_history_range() {
+    let project = super::installer::project();
+    super::installer::install(project.path(), &["--force"]);
+    for skills in [".claude/skills", ".agents/skills"] {
+        let guide = fs::read_to_string(
+            project
+                .path()
+                .join(skills)
+                .join("composer-update-pr/SKILL.md"),
+        )
+        .unwrap();
+        let scan = guide
+            .find("~/.local/bin/ai-agent-policy history-scan range")
+            .unwrap();
+        let push = guide.find("`git push -u origin <branch>`").unwrap();
+        assert!(
+            scan < push,
+            "{skills} must scan branch history before pushing"
+        );
+    }
+
     let root = super::common::root();
     let count = fs::read_dir(root.join("skills"))
         .unwrap()
