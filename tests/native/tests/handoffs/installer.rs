@@ -1029,6 +1029,21 @@ fn installed_review_clients_keep_shared_instructions() {
     }
     for (claude, codex, marker) in [
         (
+            ".claude/skills/resolve-issue/references/claim-issue.md",
+            ".agents/skills/resolve-issue/references/claim-issue.md",
+            "A claim the orchestrator already holds is a re-entry, never a conflict.",
+        ),
+        (
+            ".claude/skills/resolve-issue/references/deferred-follow-up.md",
+            ".agents/skills/resolve-issue/references/deferred-follow-up.md",
+            "never report the deferral as handled without a live issue URL",
+        ),
+        (
+            ".claude/rules/compound-engineering/orchestration.md",
+            ".codex/rules/compound-engineering/orchestration.md",
+            "Orchestrator turns must end in a result or a hard blocker",
+        ),
+        (
             ".claude/rules/compound-engineering/orchestration.md",
             ".codex/rules/compound-engineering/orchestration.md",
             "**A `CRITICAL` tier is that evidence, so it escalates from the first dispatch.**",
