@@ -1198,3 +1198,27 @@ fn history_range_checks_the_tracked_package_without_private_memory() {
     let report = String::from_utf8(success(output)).unwrap();
     assert!(report.contains("summary: findings=0 status=clean"));
 }
+
+#[test]
+fn tinker_author_trust_uses_shared_write_access() {
+    use serde_json::json;
+    for (association, expected) in [
+        (json!("COLLABORATOR"), true),
+        (json!("CONTRIBUTOR"), false),
+        (json!("MEMBER"), true),
+        (json!(null), false),
+        (json!("NONE"), false),
+        (json!("OWNER"), true),
+    ] {
+        let input = json!({"authorAssociation": association}).to_string();
+        let out = success(invoke(
+            Command::new(bin("ai-review-engine")).args(["issue-links", "write-access"]),
+            input.as_bytes(),
+        ));
+        assert_eq!(
+            String::from_utf8(out).unwrap().trim(),
+            expected.to_string(),
+            "{input}"
+        );
+    }
+}
