@@ -277,6 +277,35 @@ fn splinter_history_and_assets() {
 }
 
 #[test]
+fn route_access_checks_include_linked_instructions() {
+    let instructions = |skill: &str| {
+        let folder = project_root().join("skills").join(skill);
+        let main = fs::read_to_string(folder.join("SKILL.md")).unwrap();
+        let mut sections = vec![main.clone()];
+        for line in main.lines() {
+            if let Some(link) = line.strip_prefix("Read and apply `references/") {
+                let (file, _) = link.split_once('`').unwrap();
+                assert!(file.ends_with(".md") && !file.contains('/'));
+                sections.push(fs::read_to_string(folder.join("references").join(file)).unwrap());
+            }
+        }
+        assert!(sections.len() > 1, "{skill}");
+        sections.join("\n")
+    };
+    let security = instructions("security-review");
+    assert_eq!(
+        security
+            .matches("### Route Access of Changed Routes (issue #586)")
+            .count(),
+        1
+    );
+    let authorization = instructions("laravel-authorization-review");
+    assert!(!authorization.contains(
+        "skip framework / vendor / `telescope` / `horizon` / `_ignition` routes unless asked"
+    ));
+}
+
+#[test]
 fn route_access_history_matches_the_review_step() {
     let history = read("CHANGELOG.md");
     let release = history
