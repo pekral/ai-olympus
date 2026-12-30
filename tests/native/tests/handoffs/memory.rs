@@ -79,6 +79,26 @@ impl Project {
 }
 
 #[test]
+fn prevention_only_offers_a_delivered_role_and_path_match() {
+    let p = Project::new();
+    p.seed("donatello");
+    let path = "src/PathJoin.php";
+    let initial = ["--phase", "implementation", "--role", "donatello"];
+    let reviewer = ["--phase", "review", "--role", "leonardo"];
+    for (opts, requested) in [(&initial, "src/Other.php"), (&reviewer, path)] {
+        let read = p.read("read", opts, &["--path", requested], 0);
+        assert_eq!(json(read.as_bytes())["status"], "none", "{read}");
+        assert!(!read.contains("unsafe-path-join"), "{read}");
+        assert_eq!(p.offers(), 0);
+    }
+    let read = p.read("read", &initial, &["--path", path], 0);
+    assert!(read.contains("unsafe-path-join"), "{read}");
+    assert_eq!(p.offers(), 0);
+    p.read("offer", &initial, &[], 0);
+    assert_eq!(p.offers(), 1);
+}
+
+#[test]
 fn a_dispatch_needs_its_read_record_and_receives_the_packed_lesson() {
     let p = Project::new();
     p.seed("donatello");

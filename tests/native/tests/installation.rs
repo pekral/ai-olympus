@@ -390,6 +390,25 @@ fn queue_guide_limits_reuse_to_trusted_authors() {
 }
 
 #[test]
+fn memory_store_is_not_an_installer_dependency() {
+    assert!(read("SECURITY.md").contains("| `.claude/run/code-review-memory.sqlite` (`.codex/run/` under Codex) | `composer olympus -- memory migrate`, `memory add`, `memory stats`, and `memory paths --update`, never `install` |"));
+    let readme = read("README.md");
+    assert!(readme.contains("### Code-review memory"));
+    assert!(readme.contains("composer olympus -- memory migrate"));
+    assert!(readme.contains(
+        "Exit `0` is a result (possibly empty), `1` a usage error, `2` an unavailable memory."
+    ));
+    assert!(readme.contains("`krang` is the only writer: it adds one short TL;DR entry"));
+    let changelog = read("CHANGELOG.md");
+    assert!(changelog.contains("the agent memory is now a per-user SQLite database with FTS5"));
+    assert!(changelog.contains("(#343)"));
+    let composer: serde_json::Value = serde_json::from_str(&read("composer.json")).unwrap();
+    for group in ["require", "suggest"] {
+        assert!(composer[group].get("ext-pdo_sqlite").is_none());
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
