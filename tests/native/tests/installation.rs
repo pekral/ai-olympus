@@ -40,11 +40,7 @@ fn keys(text: &str) -> BTreeSet<&str> {
 #[test]
 fn validation_guide_tracks_effort_and_current_head_handoffs() {
     let text = read("docs/agents.md");
-    for phrase in [
-        "`krang` and `michelangelo` run at `high` by an explicit decision of the repository owner. `raphael` runs at `medium`",
-    ] {
-        assert!(text.contains(phrase), "{phrase}");
-    }
+    assert!(text.contains("`krang` and `michelangelo` run at `high` by an explicit decision of the repository owner. `raphael` runs at `medium`"));
     for phrase in [
         "set to `max` on every agent",
         "set to `high` on every agent",
@@ -64,14 +60,8 @@ fn validation_guide_tracks_effort_and_current_head_handoffs() {
     ] {
         assert!(text.contains(phrase), "{phrase}");
     }
-    for phrase in ["`donatello`'s scoped-validation handoff (the executed tests"] {
-        assert!(!text.contains(phrase), "{phrase}");
-    }
-    for phrase in [
-        "`donatello`'s handoff for the current head SHA (the executed tests, the coverage verdict, the acceptance-criteria statuses)",
-    ] {
-        assert!(text.contains(phrase), "{phrase}");
-    }
+    assert!(!text.contains("`donatello`'s scoped-validation handoff (the executed tests"));
+    assert!(text.contains("`donatello`'s handoff for the current head SHA (the executed tests, the coverage verdict, the acceptance-criteria statuses)"));
 }
 
 #[test]
