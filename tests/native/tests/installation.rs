@@ -1012,3 +1012,17 @@ fn database_guide_delegates_report_wording_to_the_skill() {
         }
     }
 }
+
+#[test]
+fn both_client_guides_use_the_private_review_database() {
+    for file in ["AGENTS.md", "CLAUDE.md"] {
+        let guide = read(file);
+        for term in [
+            "per-user, git-ignored SQLite database",
+            "composer olympus -- memory migrate",
+            "docs/memory/PROJECT_MEMORY.md",
+        ] {
+            assert!(guide.contains(term), "{file}: {term}");
+        }
+    }
+}
