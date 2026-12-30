@@ -518,6 +518,31 @@ fn installed_sweep_protocol_preserves_ambiguous_holders() {
 }
 
 #[test]
+fn installed_qa_agents_reference_the_tab_and_cleanup_rules() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for (agents, skills) in [
+        (".claude/agents", ".claude/skills"),
+        (".codex/agent-instructions", ".agents/skills"),
+    ] {
+        let role = fs::read_to_string(dir.join(agents).join("raphael.md")).unwrap();
+        let skill =
+            fs::read_to_string(dir.join(skills).join("interactive-testing/SKILL.md")).unwrap();
+        assert!(skill.contains("Read and apply `references/browser-cleanup.md`"));
+        let guide = fs::read_to_string(
+            dir.join(skills)
+                .join("interactive-testing/references/browser-cleanup.md"),
+        )
+        .unwrap();
+        for heading in ["Browser tabs", "Scripted cleanup"] {
+            assert!(role.contains(&format!("interactive-testing/SKILL.md` *{heading}*")));
+            assert!(guide.contains(&format!("## {heading}")));
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
