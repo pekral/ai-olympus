@@ -521,6 +521,43 @@ fn review_identity_survives_line_moves_and_reopening() {
     assert_ne!(state["findings"][1]["finding_id"], id);
 }
 #[test]
+fn known_points_require_an_inspected_snapshot_before_any_decision() {
+    let review = Review::new(Some(4), false);
+    let first = review.record(&report('1', true));
+    assert_eq!(first["counts"]["remaining_blocking"], 1);
+    let state = review.state();
+    let id = state["findings"][0]["finding_id"].as_str().unwrap();
+    let args = [
+        "--skills",
+        ".",
+        "--finding",
+        id,
+        "--source",
+        "DEMO-7",
+        "--issue",
+        "https://fixture.invalid/browse/DEMO-8",
+    ];
+    for flags in [
+        vec!["--covers", "duplicate update"],
+        vec!["--snapshot", "bad", "--covers", "duplicate update"],
+        vec!["--inspect", "--covers", "duplicate update"],
+        vec!["--inspect", "--owner", "operator"],
+        vec!["--inspect", "--referenced-owner"],
+        vec!["--reopen"],
+    ] {
+        review.rejected("known", &[args.as_slice(), &flags].concat(), "", None);
+    }
+    review.rejected(
+        "known",
+        &["--skills", ".", "--finding", id, "--reopen"],
+        "",
+        None,
+    );
+    review.rejected("known-check", &[], "", Some(1));
+    assert_eq!(review.state(), state);
+}
+
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [
