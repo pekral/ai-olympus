@@ -745,6 +745,81 @@ fn installed_simplification_audit_preserves_the_read_only_brief() {
 }
 
 #[test]
+fn stopped_swap_keeps_ignored_work_visible_to_cleanup() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (skills, commands) in [
+        (".claude/skills", ".claude/command-support"),
+        (".agents/skills", ".codex/commands"),
+    ] {
+        let doc = fs::read_to_string(
+            dir.join(skills)
+                .join("process-code-review/references/close-the-defect-class.md"),
+        )
+        .unwrap();
+        let section = doc
+            .split_once("### A stopped swap keeps its saved copy")
+            .unwrap()
+            .1;
+        assert!(section.contains(r#"`test -e "<path>/.claude/run/attack"`"#));
+        assert!(section.contains(r#"`find "<path>/.claude/run/attack" -mindepth 1 -maxdepth 1`"#));
+        let handoff =
+            fs::read_to_string(dir.join(commands).join("_shared/krang-workflow.inc")).unwrap();
+        assert!(handoff.contains("- **Kept worktrees:**"));
+    }
+    // A disposable repository demonstrates why a porcelain status check is insufficient.
+    let repo = dir.join("fixture");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    fs::write(repo.join(".gitignore"), ".claude/run/\n").unwrap();
+    git(&repo, &["add", ".gitignore"]);
+    git(&repo, &["commit", "-qm", "fixture"]);
+    let tree = dir.join("work tree");
+    git(
+        &repo,
+        &["worktree", "add", "-q", "--detach", tree.to_str().unwrap()],
+    );
+    let parent = tree.join(".claude/run/attack");
+    let list = || {
+        Command::new("find")
+            .arg(&parent)
+            .args(["-mindepth", "1", "-maxdepth", "1"])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(
+        Command::new("test")
+            .arg("-e")
+            .arg(&parent)
+            .status()
+            .unwrap()
+            .code(),
+        Some(1)
+    );
+    fs::create_dir_all(&parent).unwrap();
+    assert!(success(list()).is_empty());
+    let saved = parent.join("AbCd1234");
+    fs::create_dir(&saved).unwrap();
+    assert_eq!(
+        String::from_utf8(success(list())).unwrap().trim(),
+        saved.to_str().unwrap()
+    );
+    assert!(git(&tree, &["status", "--porcelain"]).is_empty());
+    if success(Command::new("id").arg("-u").output().unwrap()) != b"0\n" {
+        let permissions = fs::metadata(&parent).unwrap().permissions();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0)).unwrap();
+        let unreadable = list();
+        fs::set_permissions(&parent, permissions).unwrap();
+        assert_eq!(unreadable.status.code(), Some(1));
+    }
+    // Only the empty fixture directory is ignored. Git can discard it without warning.
+    git(&repo, &["worktree", "remove", tree.to_str().unwrap()]);
+    assert!(!tree.exists());
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
