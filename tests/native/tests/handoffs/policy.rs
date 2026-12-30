@@ -499,6 +499,82 @@ fn queue_parallelism_uses_the_trusted_manifest() {
     }
 }
 
+#[test]
+fn audit_at_action_time_preserves_the_actual_result() {
+    let history = include_str!("../../../../CHANGELOG.md");
+    assert!(
+        history
+            .lines()
+            .any(|line| line.contains("(#376)") && line.contains("audit-trail.sh"))
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    symlink("/bin/date", dir.join("date")).unwrap();
+    let stub = dir.join("fixture.rs");
+    fs::write(
+        &stub,
+        r#"fn main(){
+std::fs::write("called", "yes").unwrap();
+println!("fixture output");
+eprintln!("fixture diagnostic");
+std::process::exit(std::env::var("RESULT").unwrap().parse().unwrap());
+}"#,
+    )
+    .unwrap();
+    success(
+        Command::new("rustc")
+            .arg(&stub)
+            .arg("-o")
+            .arg(dir.join("gh"))
+            .output()
+            .unwrap(),
+    );
+    let ledger = dir.join(".codex/run/fixture.audit");
+    write(dir, ".codex/run/fixture.audit", "");
+    fs::set_permissions(&ledger, fs::Permissions::from_mode(0o600)).unwrap();
+    let run = |action: &str, code: i32| {
+        Command::new(bin("ai-agent-policy"))
+            .current_dir(dir)
+            .env_clear()
+            .env("PATH", dir)
+            .env("HOME", dir)
+            .env("RESULT", code.to_string())
+            .args(["audit-trail", "run", "--role", "krang", "--file"])
+            .arg(&ledger)
+            .args(["--", "gh", "pr", action, "17"])
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run("comment", 0).status.code(), Some(64));
+    assert!(!dir.join("called").exists());
+    for code in [0, 19] {
+        let out = run("ready", code);
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert_eq!(out.stdout, b"fixture output\n");
+        assert_eq!(out.stderr, b"fixture diagnostic\n");
+        assert_eq!(fs::read_to_string(dir.join("called")).unwrap(), "yes");
+        fs::remove_file(dir.join("called")).unwrap();
+    }
+    let log = fs::read_to_string(&ledger).unwrap();
+    let rows = log.lines().collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2, "{log}");
+    assert!(rows.iter().all(|l| l.starts_with("krang|")));
+    assert!(rows[0].contains("|external-write|"));
+    fs::rename(dir.join(".codex/run"), dir.join(".codex/saved")).unwrap();
+    for code in [0, 19] {
+        let out = run("ready", code);
+        assert_eq!(out.status.code(), Some(code));
+        assert_eq!(out.stdout, b"fixture output\n");
+        assert!(out.stderr.starts_with(b"fixture diagnostic\n"));
+        assert!(dir.join("called").exists());
+        fs::remove_file(dir.join("called")).unwrap();
+    }
+    assert!(
+        rows[1].contains("|note|")
+            && rows[1].contains("write failed (exit 19); the remote state was not verified")
+    );
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
