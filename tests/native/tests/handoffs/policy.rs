@@ -670,6 +670,7 @@ fn role_trust_follows_the_default_branch_and_case_variants() {
     success(copy("gh-code-only", "leonardo"));
     for (i, path) in [
         ".Claude/agents/splinter.md",
+        ".CLAUDE/agents/splinter.md",
         ".claude/Agents/splinter.md",
         ".claude/agents/SPLINTER.md",
         ".CLAUDE/AGENTS/Splinter.md",
@@ -679,7 +680,14 @@ fn role_trust_follows_the_default_branch_and_case_variants() {
     {
         let name = format!("case-{i}");
         change(&name, path);
-        expect(copy(&name, "splinter"), 3);
+        let rejected = copy(&name, "splinter");
+        assert!(
+            String::from_utf8_lossy(&rejected.stderr).contains(
+                "Blocked: helper agents forbidden — trusted role definition not available"
+            )
+        );
+        assert!(!dir.join(format!(".claude/run/{name}.roles")).exists());
+        expect(rejected, 3);
     }
     change("main", ".Claude/agents/splinter.md");
     g(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
@@ -704,7 +712,9 @@ fn configuration_identity_covers_loaded_files_links_and_git_settings() {
         cmd.output().unwrap()
     };
     let hash = |dir: &Path, user: bool| {
-        let line = String::from_utf8(success(run(dir, user))).unwrap();
+        let output = run(dir, user);
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("never-shown"));
+        let line = String::from_utf8(success(output)).unwrap();
         let value = line.trim_end().strip_prefix("config-hash=").unwrap();
         assert!(
             value.len() == 64
@@ -747,6 +757,11 @@ fn configuration_identity_covers_loaded_files_links_and_git_settings() {
         ".claude/hooks/h.sh",
         ".claude/output-styles/o.md",
         ".claude/new-kind/x",
+        ".codex/agents/splinter.toml",
+        ".claude/agents/splinter.md",
+        ".claude/rules/x.md",
+        ".claude/settings.json",
+        ".claude/skills/x/SKILL.md",
     ] {
         let before = current();
         write(&cfg, path, "written by a stage\n");
