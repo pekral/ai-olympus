@@ -543,6 +543,23 @@ fn installed_qa_agents_reference_the_tab_and_cleanup_rules() {
 }
 
 #[test]
+fn installed_reporting_keeps_the_operator_edit_bound_to_one_comment() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for client in [".claude/command-support", ".codex/commands"] {
+        let mode = fs::read_to_string(
+            dir.join(client)
+                .join("_shared/orchestration/review-only-mode.inc"),
+        )
+        .unwrap();
+        assert!(mode.contains("April uses `~/.local/bin/ai-team jira-upsert --summary --operator-edit --comment-id <id> <issue> <wiki-file>`"));
+        assert!(mode.contains("On `report=update`, update exactly `previousReportId`."));
+        assert!(!mode.contains("upsert-comment.sh"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
