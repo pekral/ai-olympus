@@ -991,3 +991,24 @@ fn database_reading_rows_stay_out_of_the_agent_guide() {
     }
     assert!(checked >= 52);
 }
+
+#[test]
+fn database_guide_delegates_report_wording_to_the_skill() {
+    let guide = read("docs/agents.md");
+    for phrase in [
+        "the plain database client |",
+        "a table size the run read",
+        "carries no `TL;DR`",
+        "opens with the `TL;DR`",
+        "opens with its `TL;DR`",
+        "opens with a `TL;DR`",
+    ] {
+        assert!(!guide.contains(phrase), "{phrase}");
+    }
+    let lower = guide.to_lowercase();
+    for article in ["a", "no"] {
+        for verb in ["opens", "keeps", "carries"] {
+            assert!(!lower.contains(&format!("report with {article} critical item {verb}")));
+        }
+    }
+}
