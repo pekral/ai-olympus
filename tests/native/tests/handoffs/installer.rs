@@ -1687,3 +1687,18 @@ fn installed_database_evidence_matches_both_clients() {
         assert_eq!(text, read(".claude/skills"), "{relative}");
     }
 }
+
+#[test]
+fn tinker_trust_guide_names_the_native_loader() {
+    assert!(fs::read_to_string(root().join("CHANGELOG.md")).unwrap().contains("`casey` tests the MySQL / MariaDB queries of a diff through `php artisan tinker` in a Laravel project (#349)."));
+    let tmp = project();
+    install(tmp.path(), &["--force"]);
+    for commands in [".codex/commands", ".claude/command-support"] {
+        let guide =
+            fs::read_to_string(tmp.path().join(commands).join("_shared/tinker-explain.inc"))
+                .unwrap();
+        assert!(guide.contains("~/.local/bin/ai-team github-load <PR-URL>"));
+        assert!(guide.contains("~/.local/bin/ai-review-engine issue-links write-access"));
+        assert!(!guide.contains("scripts/load-issue.sh"));
+    }
+}
