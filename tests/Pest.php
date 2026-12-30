@@ -263,14 +263,6 @@ function auditLedgerRemove(array $ledger): void
     installerRemoveDirectory($ledger['directory']);
 }
 
-function manifestRepositoryGit(string $dir, string ...$arguments): string
-{
-    $process = new Process(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...$arguments], $dir);
-    $process->mustRun();
-
-    return trim($process->getOutput());
-}
-
 /**
  * Returns the body of a Markdown section, from its `## Heading` to the next same-level
  * heading or the end of the document, so a section that closes the file still slices.

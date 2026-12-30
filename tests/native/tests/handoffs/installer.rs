@@ -910,6 +910,43 @@ fn installed_roadmap_keeps_confirmation_and_references() {
 }
 
 #[test]
+fn installed_helper_agent_policy_matches_the_guide() {
+    let dir = project();
+    install(dir.path(), &[]);
+    for client in [".claude/command-support", ".codex/commands"] {
+        assert!(
+            dir.path()
+                .join(client)
+                .join("_shared/orchestration/helper-agents.inc")
+                .is_file()
+        );
+    }
+    let codex = fs::read_to_string(dir.path().join(".codex/agents/krang.toml")).unwrap();
+    assert!(codex.contains("gated by `commands/_shared/orchestration/helper-agents.inc` (below `.codex/commands/`): when the project forbids helper agents, spawn no agent"));
+    for retired in [
+        "InstallerHelperAgentsDefault.php",
+        "HelperAgentsDefaultOutcome.php",
+    ] {
+        assert!(!root().join("src").join(retired).exists());
+    }
+    let docs = fs::read_to_string(root().join("docs/installation.md")).unwrap();
+    let text = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    for phrase in [
+        "Every check stays: the review to zero blocking findings, the security review, the tests, CI, and the checks before a merge.",
+        "{ \"extra\": { \"ai-olympus\": { \"helper-agents\": false } } }",
+        "To allow them again, set the key to `true` or remove it.",
+        "When your `composer.json` has no `helper-agents` key, the installer adds it with the value `true` and never changes a value that is already there. Only `false` forbids helper agents.",
+        "The setting is read from the default branch, so a pull request that sets it takes effect only after it is merged.",
+        "**Helper agents are allowed by default.**",
+        "Composer counts `extra` into the content-hash of `composer.lock`, so after that write `composer validate` reports the lock file as out of date and `composer install` warns",
+        "| `helper-agents` | `ai-agent-policy manifest --switch helper-agents`, `krang`, every command and skill that starts an agent, the installer |",
+        "It behaves the same way on Claude Code and on Codex.",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
