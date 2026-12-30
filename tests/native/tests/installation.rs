@@ -65,6 +65,27 @@ fn validation_guide_tracks_effort_and_current_head_handoffs() {
 }
 
 #[test]
+fn retired_roles_guide() {
+    assert!(
+        !project_root()
+            .join("assets/agents/zeus.svg")
+            .try_exists()
+            .unwrap()
+    );
+    let text = read("docs/agents.md");
+    assert!(text.contains("never a tracker publish (that is `april`'s)"));
+    assert!(!text.contains("`composer build`, publishing the post-convergence comment"));
+    for phrase in [
+        "## Retired agents",
+        "| `apollon` — test engineer & post-convergence reporter |",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+    assert!(text.contains("| `zeus` — backlog owner / project manager |"));
+    assert!(!text.contains("### <img src=\"../assets/agents/zeus.svg\""));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
