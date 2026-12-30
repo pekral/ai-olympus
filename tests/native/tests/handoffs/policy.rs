@@ -261,6 +261,33 @@ else if env::var("FAIL").unwrap()=="write"{eprintln!("permission denied");std::p
     }
 }
 
+#[test]
+fn composer_lock_update_requires_a_full_history_range() {
+    let root = super::common::root();
+    let count = fs::read_dir(root.join("skills"))
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().path().join("SKILL.md").is_file())
+        .count();
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let catalog = fs::read_to_string(root.join("docs/skills.md")).unwrap();
+    assert!(readme.contains(&format!("{count} reusable skills")));
+    assert!(catalog.contains(&format!("All {count} skills this package ships")));
+    assert!(catalog.contains("| [`composer-update-pr`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/composer-update-pr/SKILL.md) |"));
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    let base = git(dir, &["rev-parse", "HEAD"]);
+    write(dir, "composer.lock", "{}\n");
+    git(dir, &["add", "composer.lock"]);
+    git(dir, &["commit", "-qm", "Update lock"]);
+    let head = git(dir, &["rev-parse", "HEAD"]);
+    let scan = |a: &str, b: &str| policy(dir, &["history-scan", "range", "--base", a, "--head", b]);
+    success(scan(&base, &head));
+    assert_eq!(scan(&base[..12], &head).status.code(), Some(1));
+    assert_eq!(scan(&base, "HEAD").status.code(), Some(1));
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
