@@ -1061,3 +1061,19 @@ fn demo_transcript_rejects_private_prompts_without_echoing_them() {
     assert!(result.stdout.is_empty());
     assert_eq!(result.stderr, b"prompt\n");
 }
+
+#[test]
+fn history_audit_uses_the_installed_security_domain() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog = fs::read_to_string(root.join("docs/skills.md")).unwrap();
+    assert!(catalog.contains("| [`git-history-exposure-audit`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/git-history-exposure-audit/SKILL.md) |"));
+    let composer = fs::read_to_string(root.join("composer.json")).unwrap();
+    assert!(!composer.contains("git-history-exposure-audit/scripts/history-scan.sh"));
+    let result = Command::new(bin("ai-team"))
+        .current_dir(root)
+        .args(["gate-context", "--skill", "git-history-exposure-audit"])
+        .output()
+        .unwrap();
+    let gate: serde_json::Value = serde_json::from_slice(&success(result)).unwrap();
+    assert_eq!(gate["domains"], serde_json::json!(["security"]));
+}

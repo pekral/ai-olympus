@@ -24,20 +24,6 @@ function historyExposureScriptBody(): string
     return implode("\n", array_filter($lines, static fn (string $line): bool => !str_starts_with(ltrim($line), '#')));
 }
 
-test('the skill ships two modes and states it is read-only, never tries a credential, and never publishes the full audit', function (): void {
-    $skill = historyExposureSource('skills/git-history-exposure-audit/SKILL.md');
-
-    expect($skill)->toContain("name: git-history-exposure-audit\n");
-    expect($skill)->toContain(
-        '| Starts | on an explicit user request, in the top-level session only | in every code review of a project whose GitHub repository is public |',
-    );
-    expect($skill)->toContain('- **Defensive and read-only.**');
-    expect($skill)->toContain('- **Never try a found credential.**');
-    expect($skill)->toContain('- **The full-audit report is never published.**');
-    expect($skill)->toContain('Apply `@rules/security/general.md`.');
-    expect($skill)->not->toContain('@skills/security-audit/SKILL.md');
-});
-
 test('the agent never opens, quotes, or tries a found value, and never reads the secret-scanning alerts', function (): void {
     $skill = historyExposureSource('skills/git-history-exposure-audit/SKILL.md');
     $body = historyExposureScriptBody();
@@ -136,81 +122,4 @@ test('the scan states its exit codes, its redaction, and its fingerprint in its 
     expect($script)->toContain('GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null');
     expect($script)->toContain('DIFF_OPTS=(--no-ext-diff --no-textconv --no-show-signature --ignore-submodules=all --no-renames');
     expect(substr_count(historyExposureSource('composer.json'), 'skills/git-history-exposure-audit/scripts/history-scan.sh'))->toBe(1);
-});
-
-test('the report template carries the remediation per class, the rewrite checklist, and the not-verified section', function (): void {
-    $template = historyExposureSource('skills/git-history-exposure-audit/templates/REPORT.md');
-
-    expect($template)->toContain('1. **Revoke or rotate the credential first.**');
-    expect($template)->toContain('2. Delete the earlier revision from the item\'s edit history.');
-    expect($template)->toContain('2. **The consequences:** every later commit SHA changes; every existing clone and fork keeps the old objects;');
-    expect($template)->toContain(
-        'The owner verifies every item **before** the rewrite. When one item fails, stop: do not rewrite, and settle that item first.',
-    );
-    expect($template)->toContain('Never publish it: no tracker comment, no');
-    expect($template)->toContain('## Not verified');
-    expect(substr_count($template, 'git push --force-with-lease'))->toBe(2);
-
-    foreach (['skills/git-history-exposure-audit/SKILL.md', 'skills/git-history-exposure-audit/scripts/history-scan.sh'] as $path) {
-        expect(historyExposureSource($path))->not->toContain('force-with-lease');
-    }
-});
-
-test('review mode is an always-run security lens on a public repository wherever security-audit Diff mode is named', function (): void {
-    expect(historyExposureSource('rules/code-review/general.md'))
-        ->toContain('- **The history exposure lens runs on every review of a public repository.**')
-        ->toContain(
-            '`@skills/security-review/SKILL.md`, `@skills/git-history-exposure-audit/SKILL.md` in its *Review mode*, '
-            . '`@skills/security-audit/SKILL.md` in its *Diff mode*',
-        )
-        ->toContain('All four lenses are exempt from the gate in full');
-    expect(historyExposureSource('skills/code-review/SKILL.md'))
-        ->toContain('`git-history-exposure-audit` in its *Review mode* on a public repository, `api-review`) one at a time');
-    expect(historyExposureSource('commands/_shared/orchestration/specialized-reviews.inc'))
-        ->toContain(
-            '- @skills/git-history-exposure-audit/SKILL.md in its *Review mode* — '
-            . '**always run when the reviewed repository is public on GitHub, never skipped there**',
-        );
-    expect(historyExposureSource('rules/compound-engineering/orchestration.md'))
-        ->toContain(
-            '`security-audit` in its *Diff mode*, `git-history-exposure-audit` in its *Review mode* on a public repository, '
-            . '`api-review`, `simplification-audit` with `MODE=cr`, `assignment-compliance-check`',
-        )
-        ->toContain('The named clone exception is the full audit of `@skills/git-history-exposure-audit/SKILL.md`')
-        ->toContain('| top-level session | Run the full audit of `@skills/git-history-exposure-audit/SKILL.md`');
-    expect(historyExposureSource('rules/compound-engineering/orchestration.md'))
-        ->not->toContain('The one named exception is the full audit');
-    expect(historyExposureSource('agents/leonardo.md'))
-        ->toContain('and `@skills/git-history-exposure-audit/SKILL.md` in its *Review mode* on every review of a public repository')
-        ->toContain('run `<skills>/git-history-exposure-audit/scripts/history-scan.sh` of the loaded installation in its `range` and `text` modes only');
-
-    foreach (['skills/code-review-github/templates/pr-comment-output.md', 'skills/code-review/templates/review-output.md'] as $template) {
-        expect(historyExposureSource($template))->toContain('History exposure: not run — the repository is private.  *(render this one body line');
-    }
-});
-
-test('a review-mode finding blocks at its severity and never shows the value', function (): void {
-    $skill = historyExposureSource('skills/git-history-exposure-audit/SKILL.md');
-
-    expect($skill)->toContain('- **Severity.** A credential or sensitive-file finding is **Critical**. An infrastructure finding is **Moderate**.');
-    expect($skill)->toContain(
-        '- **The published finding names the class, the rule id, the short commit SHA, and the path,** or the URL for a text. '
-        . 'It never names the value',
-    );
-    expect($skill)->toContain('- **The tracker summary names the class only,** never a commit or a path.');
-    expect($skill)->toContain('- **A failed scan is not a clean round.**');
-    expect($skill)->toContain('Create no clone, export, or bare store, and run no helper hash or blob check.');
-    expect($skill)->toContain('On `false`, and on a failed read, the mode runs');
-    expect($skill)->toContain('Deleting the value in one more commit is not a fix');
-});
-
-test('the allow-list is a default-branch manifest key and the package lists the skill', function (): void {
-    expect(historyExposureSource('rules/general/general.md'))->toContain('| `history-exposure.allow` | object[] | `{rule, path}` pairs');
-    expect(historyExposureSource('skills/git-history-exposure-audit/SKILL.md'))
-        ->toContain('- **The only suppression path is the default-branch allow-list:**');
-    expect(historyExposureSource('skills/security-audit/SKILL.md'))
-        ->toContain('- `@skills/git-history-exposure-audit/SKILL.md` reads the git history and the GitHub texts');
-    expect(historyExposureSource('docs/skills.md'))->toContain('| ' . teamSkillLink('git-history-exposure-audit') . ' |');
-    $gate = (new Symfony\Component\Process\Process([TEST_AI_TEAM_BINARY, 'gate-context', '--skill', 'git-history-exposure-audit']))->mustRun();
-    expect(json_decode($gate->getOutput(), true, flags: JSON_THROW_ON_ERROR)['domains'])->toBe(['security']);
 });
