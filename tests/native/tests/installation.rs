@@ -969,3 +969,25 @@ fn casey_in_ci_and_the_database_report_guide() {
     assert!(read(".github/workflows/pr.yml").contains("for agent in krang donatello leonardo splinter bebop rocksteady baxter raphael michelangelo april casey shredder; do"));
     assert!(!read("docs/agents.md").contains("## MySQL report"));
 }
+
+#[test]
+fn database_reading_rows_stay_out_of_the_agent_guide() {
+    let guide = read("docs/agents.md");
+    let reading = read("skills/mysql-problem-solver/references/explain-reading.md");
+    let mut checked = 0;
+    for row in reading.lines().filter(|line| line.starts_with("| `")) {
+        let cell = row.split('|').nth(1).unwrap().trim();
+        for line in guide.lines() {
+            let line = line.trim().trim_start_matches('|');
+            if let Some((first, rest)) = line.split_once('|') {
+                assert!(
+                    first.trim() != cell
+                        || matches!(rest.trim(), "Reading |" | "Plain-language reading |"),
+                    "{cell}"
+                );
+            }
+        }
+        checked += 1;
+    }
+    assert!(checked >= 52);
+}
