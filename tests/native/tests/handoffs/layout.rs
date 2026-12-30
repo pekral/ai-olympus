@@ -30,6 +30,14 @@ fn render(walk: &Value, findings: &Value) -> Result<String, String> {
 }
 
 fn render_record(walk: &Value, findings: &Value, record: &str) -> Result<String, String> {
+    render_visibility(walk, findings, record, "true")
+}
+fn render_visibility(
+    walk: &Value,
+    findings: &Value,
+    record: &str,
+    visibility: &str,
+) -> Result<String, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     for name in ["files.json", "tree.json"] {
@@ -54,6 +62,7 @@ fn render_record(walk: &Value, findings: &Value, record: &str) -> Result<String,
         ])
         .current_dir(path)
         .env("PATH", MOCK.path())
+        .env("MOCK_VISIBILITY", visibility)
         .env("AI_OLYMPUS_PR_ARTIFACTS", "0")
         .env("AUDIT_TRAIL_ROLE", "leonardo")
         .env("AUDIT_TRAIL_FILE", path.join("test.audit"))
@@ -263,6 +272,97 @@ fn legacy_meta_is_escaped_once_and_matches_the_native_reader() {
     record.push_str("\nExample & &lt; --> <tag>\n");
     let visible = render_record(&walk, &findings, &record).unwrap();
     assert_eq!(visible, golden("expected-body.md"));
+}
+#[test]
+fn legacy_visibility_only_trusts_the_private_boolean() {
+    let (walk, mut findings) = inputs();
+    let mut private = findings[2].clone();
+    private["do_not_file_publicly"] = json!(true);
+    private["title"] = json!("Private handoff details");
+    findings.as_array_mut().unwrap().push(private);
+    let record = golden("record.md");
+    for visibility in ["true", "false", "unknown", "error", "TRUE"] {
+        let body = render_visibility(&walk, &findings, &record, visibility).unwrap();
+        assert_eq!(
+            body.contains("The daily invitation limit has its own counter"),
+            visibility == "true",
+            "{visibility}"
+        );
+    }
+    for leak in [
+        "Private handoff details",
+        "Private **handoff** details",
+        "Private hando\u{200b}ff details",
+        "r-cccccccccccccccc",
+    ] {
+        assert!(
+            render_visibility(&walk, &findings, &format!("{record}\n{leak}\n"), "false").is_err(),
+            "{leak}"
+        );
+    }
+}
+#[test]
+fn legacy_review_rechecks_head_and_records_only_attempted_writes() {
+    for (scenario, code) in [
+        ("stale", 4),
+        ("moved", 4),
+        ("tree", 3),
+        ("write", 3),
+        ("success", 0),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        for name in [
+            "files.json",
+            "tree.json",
+            "record.md",
+            "walkthrough.json",
+            "findings.json",
+        ] {
+            fs::copy(fixtures().join(name), path.join(name)).unwrap();
+        }
+        let out = Command::new(bin("ai-team"))
+            .arg("review-post")
+            .arg(root().join("skills"))
+            .arg(root().join("commands/_shared"))
+            .args([
+                "https://github.com/o/r/pull/7",
+                "--commit-id",
+                "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "--meta-file",
+                "record.md",
+                "--walkthrough-file",
+                "walkthrough.json",
+                "findings.json",
+            ])
+            .current_dir(path)
+            .env("PATH", MOCK.path())
+            .env("REVIEW_SCENARIO", scenario)
+            .env("AI_OLYMPUS_PR_ARTIFACTS", "0")
+            .env("AUDIT_TRAIL_ROLE", "april")
+            .env("AUDIT_TRAIL_FILE", path.join("test.audit"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{scenario}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!path.join("unexpected").exists());
+        if matches!(scenario, "success" | "write") {
+            assert_eq!(fs::read_to_string(path.join("writes")).unwrap(), "POST\n");
+            let audit = fs::read_to_string(path.join("test.audit")).unwrap();
+            assert_eq!(audit.lines().count(), 1);
+            assert!(
+                audit.contains(if code == 0 { "external-write" } else { "note" }),
+                "{audit}"
+            );
+        } else {
+            assert!(!path.join("writes").exists());
+            assert!(!path.join("test.audit").exists());
+        }
+    }
 }
 #[test]
 fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {

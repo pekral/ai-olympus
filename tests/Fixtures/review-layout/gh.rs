@@ -1,9 +1,41 @@
 use std::{env, fs, io, io::Write};
 fn main() {
     let args = env::args().skip(1).collect::<Vec<_>>();
-    let sha = "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned();
+    let scenario = env::var("REVIEW_SCENARIO").unwrap_or_default();
+    let mut sha = "7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned();
+    if args
+        .get(3)
+        .is_some_and(|route| route == "repos/o/r/pulls/7")
+    {
+        if scenario == "stale" || scenario == "moved" && fs::metadata("seen").is_ok() {
+            sha = "b".repeat(40);
+        }
+        fs::write("seen", "1").unwrap();
+    }
+    if scenario == "tree"
+        && args
+            .get(3)
+            .is_some_and(|route| route.contains("/git/trees/"))
+    {
+        std::process::exit(1);
+    }
     if args[0] == "repo" {
-        println!("true");
+        assert_eq!(
+            args[1..],
+            [
+                "view",
+                "https://github.com/o/r",
+                "--json",
+                "isPrivate",
+                "--jq",
+                ".isPrivate"
+            ]
+        );
+        let value = env::var("MOCK_VISIBILITY").unwrap_or_else(|_| "true".to_owned());
+        if value == "error" {
+            std::process::exit(1);
+        }
+        println!("{value}");
         return;
     }
     assert_eq!(args[..3], ["api", "--hostname", "github.com"]);
@@ -24,6 +56,9 @@ fn main() {
                 .open("writes")
                 .unwrap();
             writeln!(records, "POST").unwrap();
+            if scenario == "write" {
+                std::process::exit(1);
+            }
             r#"{"html_url":"https://github.com/o/r/pull/7#pullrequestreview-17","id":17}"#.into()
         }
         "user" => "bot".into(),

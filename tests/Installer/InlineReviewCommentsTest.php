@@ -7,10 +7,6 @@ function inlineReviewSource(string $relativePath): string
     return packageSource($relativePath);
 }
 
-test('the inline review wrapper is executable', function (): void {
-    expect(is_executable(dirname(__DIR__, 2) . '/commands/_shared/code-review-github/post-inline-review.sh'))->toBeTrue();
-});
-
 dataset('wrapper self-test scenarios', [
     'approved layout byte for byte' => ['the visible body is the approved layout, byte for byte'],
     'backtick in a link target' => ['a backtick in a link target leaves no raw tag in the body'],
@@ -158,23 +154,3 @@ dataset('wrapper self-test scenarios', [
 test('the wrapper self-test asserts the scenario', function (string $label): void {
     expect(inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh'))->toContain($label);
 })->with('wrapper self-test scenarios');
-
-test('the wrapper treats only the value true as a private repository and fails closed to public', function (): void {
-    $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
-
-    expect($script)->toContain('gh repo view "https://github.com/$NWO" --json isPrivate --jq .isPrivate')
-        ->and($script)->toContain('if [[ "$private_value" == "true" ]]; then')
-        ->and($script)->toContain('[.[] | select(.withhold) | .finding_id] as $withheld_ids')
-        ->and($script)->toContain('| map(.withhold = (.finding_id | IN($withheld_ids[])))')
-        ->and($script)->toContain('if (.finding_id | IN($withheld_ids[])) and ($private | not) then {class: "withheld", f: .}');
-});
-
-test('the wrapper writes through the audited path and never from a stale head', function (): void {
-    $script = inlineReviewSource('commands/_shared/code-review-github/post-inline-review.sh');
-
-    expect($script)->toContain('"$AUDIT_TRAIL" audit-trail record --target "$review_url" --status 0')
-        ->and($script)->toContain('"$AUDIT_TRAIL" audit-trail record --target "pull request review on ${NWO}#${NUMBER}" --status "$write_rc"')
-        ->and($script)->toContain('exit 4')
-        ->and($script)->toContain('event: "COMMENT"')
-        ->and($script)->toContain('commit_id: $commit');
-});
