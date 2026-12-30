@@ -966,6 +966,22 @@ fn installed_issue_templates_preserve_the_source_bytes() {
 }
 
 #[test]
+fn installed_assignment_rule_keeps_legacy_readers() {
+    let dir = project();
+    install(dir.path(), &[]);
+    for client in [".claude", ".codex"] {
+        let path = dir
+            .path()
+            .join(client)
+            .join("rules/compound-engineering/assignment.md");
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.contains("A body written before this shape, with a plain `## <name>` heading for every section, is read the same way."));
+        assert!(text.contains("**Text after the last block belongs to no section.**"));
+        assert!(text.contains("<strong>Dependencies</strong>"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
