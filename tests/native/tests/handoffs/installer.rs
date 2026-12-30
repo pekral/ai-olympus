@@ -947,6 +947,25 @@ fn installed_helper_agent_policy_matches_the_guide() {
 }
 
 #[test]
+fn installed_issue_templates_preserve_the_source_bytes() {
+    let dir = project();
+    install(dir.path(), &[]);
+    for client in [".claude", ".agents"] {
+        for file in [
+            "skills/create-issue/templates/issue-body.md",
+            "skills/create-issues-from-text/templates/issue-structure.md",
+        ] {
+            let source = fs::read(root().join(file)).unwrap();
+            assert!(!source.is_empty());
+            assert_eq!(
+                fs::read(dir.path().join(client).join(file)).unwrap(),
+                source
+            );
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
