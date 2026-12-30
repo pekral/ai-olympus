@@ -442,6 +442,58 @@ fn installed_review_agents_keep_their_distinct_write_permissions() {
 }
 
 #[test]
+fn installed_reviewer_exclusions_cover_the_entire_role() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (client, agents, commands) in [
+        (".claude", "agents", "command-support"),
+        (".codex", "agent-instructions", "commands"),
+    ] {
+        let read = |file: &str| fs::read_to_string(dir.join(client).join(file)).unwrap();
+        let include = |name: &str| read(&format!("{commands}/_shared/orchestration/{name}.inc"));
+        let reviewer = [
+            read(&format!("{agents}/leonardo.md")),
+            include("leonardo-analysis-modes"),
+            include("review-view-contract"),
+            read(&format!("{agents}/baxter.md")),
+            include("review-lenses-assignment"),
+            include("review-lenses-quality"),
+            include("review-lenses-tests"),
+        ]
+        .join("\n");
+        assert_eq!(
+            reviewer
+                .matches("Which skills the review deliberately does **not** run as a lens")
+                .count(),
+            1
+        );
+        let guide = include("specialized-reviews");
+        let (_, section) = guide
+            .split_once("\n## Skills deliberately not run\n")
+            .unwrap();
+        for group in [1, 2] {
+            let (_, rest) = section
+                .split_once(&format!("\n### Group {group} "))
+                .unwrap();
+            let bullets = rest.split("\n### ").next().unwrap().lines();
+            let mut found = false;
+            for line in bullets {
+                let Some((lead, _)) = line.strip_prefix("- ").and_then(|s| s.split_once(" —"))
+                else {
+                    continue;
+                };
+                for skill in lead.split('`').skip(1).step_by(2) {
+                    assert!(!reviewer.contains(skill), "{client}: {skill}");
+                    found = true;
+                }
+            }
+            assert!(found, "{client}: empty group {group}");
+        }
+    }
+}
+
+#[test]
 fn installed_sweep_protocol_preserves_ambiguous_holders() {
     let tmp = project();
     let dir = tmp.path();
