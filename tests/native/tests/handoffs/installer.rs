@@ -473,9 +473,16 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
             "--no-ext-diff",
             "check budget reached",
             "it holds the only saved copy of an uncommitted fix",
+            "names, under `.claude/run/feedback/`, with `cat >`.",
+            "feedback-loop.sh --",
         ] {
             assert!(!reviewer.contains(retired), "{client}: {retired}");
         }
+        assert_eq!(
+            reviewer.matches("Feedback analysis done").count(),
+            3,
+            "{client}"
+        );
         assert_eq!(
             reviewer
                 .matches("Which skills the review deliberately does **not** run as a lens")
@@ -818,6 +825,62 @@ fn stopped_swap_keeps_ignored_work_visible_to_cleanup() {
     // Only the empty fixture directory is ignored. Git can discard it without warning.
     git(&repo, &["worktree", "remove", tree.to_str().unwrap()]);
     assert!(!tree.exists());
+}
+
+#[test]
+fn feedback_lookup_never_updates_a_different_repository() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let stub = dir.join("fixture.rs");
+    fs::write(
+        &stub,
+        r#"fn main(){
+let args=std::env::args().skip(1).collect::<Vec<_>>();
+assert_eq!(args[..4],["api","-X","GET","search/issues"]);
+assert!(args.iter().any(|arg|arg.starts_with("q=repo:sample/app ")));
+println!("{}",std::env::var("SEARCH_RESULT").unwrap());
+}"#,
+    )
+    .unwrap();
+    success(
+        Command::new("rustc")
+            .arg(&stub)
+            .arg("-o")
+            .arg(dir.join("gh"))
+            .output()
+            .unwrap(),
+    );
+    symlink("/usr/bin/true", dir.join("jq")).unwrap();
+    let key = "sample/app:quality:missing-proof";
+    for (repo, action) in [("sample/other", "create"), ("sample/app", "update")] {
+        let doc = json!({"total_count":1,"incomplete_results":false,"items":[{"number":7,"author_association":"OWNER","html_url":format!("https://github.com/{repo}/issues/7"),"state":"open","body":format!("<!-- prevention-proposal:key={key} -->")}]});
+        let out = Command::new(bin("ai-team"))
+            .env_clear()
+            .env("PATH", dir)
+            .env("HOME", dir)
+            .env("SEARCH_RESULT", doc.to_string())
+            .current_dir(dir)
+            .arg("feedback")
+            .arg(root().join("skills"))
+            .args(["lookup", "--key", key])
+            .output()
+            .unwrap();
+        let result = json(&success(out));
+        assert_eq!(result["action"], action);
+        if action == "update" {
+            assert_eq!(result["number"], 7);
+        } else {
+            assert_eq!(result, json!({"action":"create"}));
+        }
+    }
+    let changelog = fs::read_to_string(root().join("CHANGELOG.md")).unwrap();
+    assert_eq!(
+        changelog
+            .matches("phase 4 of the recurring-defect epic #185")
+            .count(),
+        1
+    );
+    assert!(changelog.contains("`skills/_shared/feedback-loop.sh`"));
 }
 
 #[test]

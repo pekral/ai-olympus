@@ -276,30 +276,41 @@ fn splinter_history_and_assets() {
     }
 }
 
+fn linked_skill_instructions(skill: &str) -> String {
+    let folder = project_root().join("skills").join(skill);
+    let main = fs::read_to_string(folder.join("SKILL.md")).unwrap();
+    let mut sections = vec![main.clone()];
+    for line in main.lines() {
+        if let Some(link) = line.strip_prefix("Read and apply `references/") {
+            let (file, _) = link.split_once('`').unwrap();
+            assert!(file.ends_with(".md") && !file.contains('/'));
+            sections.push(fs::read_to_string(folder.join("references").join(file)).unwrap());
+        }
+    }
+    assert!(sections.len() > 1, "{skill}");
+    sections.join("\n")
+}
+
+#[test]
+fn feedback_stays_out_of_ordinary_workflows() {
+    for skill in ["resolve-issue", "merge-github-pr"] {
+        assert!(
+            !linked_skill_instructions(skill).contains("feedback-loop"),
+            "{skill}"
+        );
+    }
+}
+
 #[test]
 fn route_access_checks_include_linked_instructions() {
-    let instructions = |skill: &str| {
-        let folder = project_root().join("skills").join(skill);
-        let main = fs::read_to_string(folder.join("SKILL.md")).unwrap();
-        let mut sections = vec![main.clone()];
-        for line in main.lines() {
-            if let Some(link) = line.strip_prefix("Read and apply `references/") {
-                let (file, _) = link.split_once('`').unwrap();
-                assert!(file.ends_with(".md") && !file.contains('/'));
-                sections.push(fs::read_to_string(folder.join("references").join(file)).unwrap());
-            }
-        }
-        assert!(sections.len() > 1, "{skill}");
-        sections.join("\n")
-    };
-    let security = instructions("security-review");
+    let security = linked_skill_instructions("security-review");
     assert_eq!(
         security
             .matches("### Route Access of Changed Routes (issue #586)")
             .count(),
         1
     );
-    let authorization = instructions("laravel-authorization-review");
+    let authorization = linked_skill_instructions("laravel-authorization-review");
     assert!(!authorization.contains(
         "skip framework / vendor / `telescope` / `horizon` / `_ignition` routes unless asked"
     ));
