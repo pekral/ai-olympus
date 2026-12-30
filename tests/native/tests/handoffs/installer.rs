@@ -1702,3 +1702,23 @@ fn tinker_trust_guide_names_the_native_loader() {
         assert!(!guide.contains("scripts/load-issue.sh"));
     }
 }
+
+#[test]
+fn installed_roles_reference_the_shared_security_rule() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for folder in [".claude/agents", ".codex/agent-instructions"] {
+        let mut roles = 0;
+        for entry in fs::read_dir(dir.join(folder)).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "md") {
+                let text = fs::read_to_string(&path).unwrap();
+                assert!(text.contains("@rules/security/general.md"), "{path:?}");
+                assert!(!text.contains("## Untrusted sources"), "{path:?}");
+                roles += 1;
+            }
+        }
+        assert!(roles > 0);
+    }
+}
