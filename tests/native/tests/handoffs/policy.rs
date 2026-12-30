@@ -401,6 +401,50 @@ fn check_project_switch(key: &str, enabled: &str, disabled: &str) {
     }
 }
 
+#[test]
+fn helper_switch_rejects_untrusted_inputs() {
+    check_project_switch("helper-agents", "allowed", "forbidden");
+    let tmp = tempfile::tempdir().unwrap();
+    for key in [".", "voice", ""] {
+        let out = invoke(
+            Command::new(bin("ai-agent-policy"))
+                .current_dir(tmp.path())
+                .args(["manifest", "--switch", key, "--stdin"]),
+            br#"{"voice":false}"#,
+        );
+        assert!(out.stdout.is_empty());
+        expect(out, 1);
+    }
+    let args = [
+        "manifest",
+        "--switch",
+        "interactive-testing",
+        "--ref",
+        "HEAD",
+    ];
+    let out = policy(tmp.path(), &args);
+    assert!(out.stdout.is_empty());
+    expect(out, 1);
+}
+
+#[test]
+fn route_does_not_accept_a_helper_override() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = invoke(
+        Command::new(bin("ai-team")).current_dir(tmp.path()).args([
+            "route",
+            "--tier",
+            "FAST",
+            "--helper-agents",
+            "no",
+        ]),
+        b"",
+    );
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--helper-agents"));
+    expect(out, 1);
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
