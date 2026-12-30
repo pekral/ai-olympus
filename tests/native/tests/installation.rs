@@ -485,6 +485,10 @@ fn active_package_documents_reference_markdown_rules_outside_cursor() {
             !text.contains("metis"),
             "{file} references the retired analysis agent"
         );
+        assert!(
+            !text.contains("*Inline review comments*"),
+            "{file} cites the retired review section"
+        );
         for retired in [
             "a concrete input value, a request / event payload, a boundary value, an expected output, or an expected error message",
             "If the assignment contains test data or test scenarios, verify they are covered by existing or new tests. Flag missing test coverage as a finding.",
