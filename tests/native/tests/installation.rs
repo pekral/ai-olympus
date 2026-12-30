@@ -410,6 +410,10 @@ fn memory_store_is_not_an_installer_dependency() {
 
 #[test]
 fn memory_promotion_guide_matches_installed_skills() {
+    let contract = "skills/code-review/references/learning-promotion.md";
+    let workflow = read("commands/_shared/orchestration/learning-promotion.inc");
+    assert!(workflow.contains(&format!("`@{contract}`")));
+    assert!(project_root().join(contract).is_file());
     assert!(
         !project_root()
             .join("skills/compact-project-memory")
