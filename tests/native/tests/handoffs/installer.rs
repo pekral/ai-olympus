@@ -982,6 +982,27 @@ fn installed_assignment_rule_keeps_legacy_readers() {
 }
 
 #[test]
+fn installed_review_templates_preserve_full_security_scope() {
+    let dir = project();
+    install(dir.path(), &[]);
+    for client in [".claude", ".agents"] {
+        for template in [
+            "code-review/templates/review-output.md",
+            "code-review-github/templates/pr-comment-output.md",
+        ] {
+            let path = dir.path().join(client).join("skills").join(template);
+            let text = fs::read_to_string(path).unwrap();
+            assert!(text.contains("and the security lenses and the Coverage / Assignment Conformance / Reviewer Comment Fulfillment gates still read the whole PR."));
+            assert!(
+                text.contains(
+                    "An entry here is not a finding: it never counts in the `Counts:` line"
+                )
+            );
+        }
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
