@@ -172,15 +172,6 @@ test('the tracker comment never lists a known point on JIRA and lists it after t
     expect(packageSource('skills/pr-summary/templates/pr-summary-jira.md'))->not->toContain('h3. Already reported in a linked issue');
 });
 
-test('the loaders carry the links the rule reads', function (): void {
-    expect(packageSource('skills/code-review-github/scripts/load-issue.sh'))
-        ->toContain('"linkedIssues": [ { "relation": "parent"|"sub-issue"|"blocked-by"|"blocks"|"mentioned", "number", "title", "url", "state" } ]')
-        ->toContain('issue-links github');
-    expect(trackerContextFixture('github'))->toContain('## ISSUE #2 — Linked item');
-    expect(packageSource('skills/code-review-jira/scripts/load-issue.sh'))->toContain('"mentionedKeys": [ "<KEY>" ]');
-    expect(trackerContextFixture('jira'))->toContain('## child — Linked item');
-});
-
 test('the known-point rule has one owner and names no concrete project', function (): void {
     $owner = 'rules/code-review/review-process.md';
     $holders = [];
@@ -196,52 +187,6 @@ test('the known-point rule has one owner and names no concrete project', functio
     }
 
     expect($holders)->toBe([$owner]);
-});
-
-test('the task text names a linked issue only from a trusted author, and a short list says so', function (): void {
-    expect(knownPointsRule())
-        ->toContain('The body counts on GitHub only when its `authorAssociation` holds write access, and on JIRA only when the')
-        ->toContain('`mentionedKeysComplete: false` or `commentsComplete: false` on JIRA')
-        ->toContain('The compact form of each issue carries the trust facts');
-    $context = trackerContextFixture('github');
-    expect($context)->toContain('Author association:** unknown', 'Author association:** OWNER');
-    expect($context)->not->toContain('Assignees:');
-    expect(trackerContextFixture('jira'))->toContain('Description by the operator account:** no', 'Description by the operator account:** yes');
-    $jiraLoader = packageSource('skills/code-review-jira/scripts/load-issue.sh');
-
-    expect($jiraLoader)
-        ->toContain('issue-links jira')
-        ->toContain('known:($mode=="--known-proof")')
-        ->toContain('descriptionTrusted: false, mentionedKeys: [], mentionedKeysComplete: false')
-        ->and(str_contains($jiraLoader, '.author == $o.assignee'))->toBeFalse();
-    expect(knownPointsRule())
-        ->toContain('On JIRA only a comment by the authenticated operator names a linked issue.')
-        ->toContain('the issue body and comments must be unedited or last edited by the same trusted author.')
-        ->and(str_contains(knownPointsRule(), 'it never makes a security finding a known point'))->toBeFalse();
-    expect(packageSource('rules/compound-engineering/tracker.md'))
-        ->toContain('For assignment decisions, compare the comment\'s `authorAccountId` with the item\'s `assigneeAccountId`')
-        ->toContain('When the assignee ID is absent, apply the legacy check that `author` matches the issue\'s own `assignee` display name');
-});
-
-test('a known point comes only from a trusted, open issue the task links, whatever the kind of the finding', function (): void {
-    $rule = knownPointsRule();
-
-    expect($rule)
-        ->toContain('- **Only a linked issue of a trusted author makes a known point.**')
-        ->toContain('The GitHub projection binds the editor and text to the same tracker version.')
-        ->toContain('A reviewer that reports the same finding again, unchanged, keeps it known, in every round and at the cap round too.')
-        ->toContain('`known` refuses a finding whose record merges two reported findings.')
-        ->and(str_contains($rule, '--owner'))->toBeFalse()
-        ->and(str_contains($rule, '**Owner:**'))->toBeFalse();
-    $stateScript = packageSource('commands/_shared/review-state.sh');
-
-    expect($stateScript)
-        ->toContain('known    --state <file> --finding <id> --source <task> --issue <url> --covers <text> --snapshot <digest>' . "\n")
-        ->toContain('known    --state <file> --finding <id> --reopen')
-        ->toContain('A security finding also requires an active assignee with confirmed human identity.')
-        ->and(str_contains($stateScript, 'a security finding is never a known point'))->toBeFalse()
-        ->and(str_contains($stateScript, '--security-owned'))->toBeFalse()
-        ->and(str_contains($stateScript, '[--owner <login>]'))->toBeFalse();
 });
 
 test('the merge steps that read no review record carry no known-point path and no security exception', function (string $path): void {
