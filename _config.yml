@@ -3,9 +3,9 @@
 #
 # The published set is an allowlist: README.md, docs/{agents,commands,installation,rules,skills,workflows}.md,
 # llms.txt, and the images those pages reference. `exclude` names every other path of the repository.
-# tests/Installer/DocumentationSiteTest.php fails when a new path is neither published nor excluded.
+# The documentation_site integration test rejects paths that are neither published nor excluded.
 #
-# The body is JSON, which is valid YAML, so the test reads it with json_decode() and no YAML parser.
+# The body is JSON, which is valid YAML, so the Rust test reads it with serde_json.
 # Keep it JSON: the test strips only these leading comment lines.
 {
     "title": "AI Olympus",
