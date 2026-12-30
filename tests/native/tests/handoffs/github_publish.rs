@@ -442,6 +442,73 @@ impl Publisher {
 }
 
 #[test]
+fn readiness_cleanup_protects_final_comments_and_overflow() {
+    let p = Publisher::new();
+    let dir = p.0.path();
+    let target = issue_row(801, "bot", "Earlier draft");
+    let ready = issue_row(803, "bot", "<!-- merge-readiness:actor=bot -->");
+    let review = issue_row(804, "bot", MARK);
+    let run = |rows: &[Value], id: &str, reason: &str| {
+        let out = p
+            .prepare(rows, "bot")
+            .arg("delete-comment")
+            .arg(root().join("skills"))
+            .args(["--", "github", ISSUE, id, "803", "804"])
+            .output()
+            .unwrap();
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        let deleted = fs::read_to_string(dir.join("deleted")).unwrap();
+        if reason.is_empty() {
+            assert!(String::from_utf8_lossy(&success(out)).contains("deleted id=801"));
+            assert_eq!(deleted, "801");
+            assert!(calls.contains("api --include repos/acme/widgets/issues/comments/801"));
+        } else {
+            assert_eq!(out.status.code(), Some(4), "{out:?} {calls}");
+            assert!(
+                String::from_utf8_lossy(&out.stderr).contains(reason),
+                "{out:?}"
+            );
+            assert!(deleted.is_empty());
+            if id == "803" {
+                assert!(calls.is_empty());
+            }
+        }
+    };
+    let rows = [target, ready, review];
+    run(&rows, "803", "protected final comment");
+    let mut missing = rows.clone();
+    missing[1]["body"] = json!("Unmarked");
+    run(
+        &missing,
+        "801",
+        "does not carry the required merge-readiness marker",
+    );
+    let mut foreign = rows.clone();
+    foreign[0]["user"]["login"] = json!("writer");
+    run(&foreign, "801", "not owned by the authenticated actor");
+    let mut other = rows.clone();
+    other[2]["issue_url"] = json!("https://api.github.com/repos/acme/other/issues/42");
+    run(
+        &other,
+        "801",
+        "protected comment 804 belongs to a different repository",
+    );
+    for length in [10, 135168] {
+        let mut overflow = rows.clone();
+        overflow[0]["body"] = json!(format!(
+            "<!-- agent-note:actor=bot -->\n## Pull-request body overflow\n\n{}",
+            "a".repeat(length)
+        ));
+        run(
+            &overflow,
+            "801",
+            "refusing to delete a pull-request body overflow comment",
+        );
+    }
+    run(&rows, "801", "");
+}
+
+#[test]
 fn github_rechecks_replies_immediately_before_deletion() {
     let publisher = Publisher::new();
     let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/delete.json")).unwrap();
