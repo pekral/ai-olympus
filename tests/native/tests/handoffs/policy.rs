@@ -1077,3 +1077,124 @@ fn history_audit_uses_the_installed_security_domain() {
     let gate: serde_json::Value = serde_json::from_slice(&success(result)).unwrap();
     assert_eq!(gate["domains"], serde_json::json!(["security"]));
 }
+
+#[test]
+fn history_audit_rejects_foreign_hosts_before_a_lookup() {
+    let dir = tempfile::tempdir().unwrap();
+    let result = policy(
+        dir.path(),
+        &["history-scan", "full", "--repo", "github.example/o/r"],
+    );
+    assert_eq!(result.status.code(), Some(4));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("<owner>/<repo> on github.com"));
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn history_range_uses_only_local_git_reads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let tools = tempfile::tempdir().unwrap();
+    let probe = tools.path().join("probe.rs");
+    fs::write(&probe,r#"
+use std::{env,fs,process::Command,os::unix::process::CommandExt};
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if std::path::Path::new(&env::args_os().next().unwrap()).file_name() != Some(std::ffi::OsStr::new("git")) ||
+        args.iter().any(|a|matches!(a.as_str(),"clone"|"fetch"|"ls-remote")) {
+        fs::write("unexpected", env::args().next().unwrap()).unwrap();
+        std::process::exit(1);
+    }
+    panic!("{}", Command::new(env::var_os("REAL_GIT").unwrap()).args(args).exec());
+}
+"#).unwrap();
+    let proxy = tools.path().join("git");
+    success(
+        Command::new("rustc")
+            .arg(&probe)
+            .arg("-o")
+            .arg(&proxy)
+            .output()
+            .unwrap(),
+    );
+    for name in ["gh", "curl"] {
+        symlink(&proxy, tools.path().join(name)).unwrap();
+    }
+    let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|path| path.is_file())
+        .unwrap();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["commit", "--allow-empty", "-qm", "root"]);
+    let base = git(dir, &["rev-parse", "HEAD"]);
+    write(dir, ".env", "fixture");
+    git(dir, &["add", "-f", ".env"]);
+    git(dir, &["commit", "-qm", "added"]);
+    git(dir, &["rm", ".env"]);
+    git(dir, &["commit", "-qm", "removed"]);
+    let head = git(dir, &["rev-parse", "HEAD"]);
+    let out = Command::new(bin("ai-agent-policy"))
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", tools.path())
+        .env("REAL_GIT", real_git)
+        .args(["history-scan", "range", "--base", &base, "--head", &head])
+        .output()
+        .unwrap();
+    assert!(
+        !dir.join("unexpected").exists(),
+        "{:?}",
+        fs::read_to_string(dir.join("unexpected"))
+    );
+    assert_eq!(out.status.code(), Some(5), "{out:?}");
+    let report = String::from_utf8(out.stdout).unwrap();
+    assert!(report.contains("commits: 2\n"));
+    assert!(report.contains("sensitive-file\tenv-file\tpath"));
+}
+
+#[test]
+fn history_range_checks_the_tracked_package_without_private_memory() {
+    let source = super::common::root();
+    let files = success(
+        Command::new("git")
+            .current_dir(&source)
+            .args(["ls-files", "-s", "-z", "--", ".", ":!docs/memory/**"])
+            .output()
+            .unwrap(),
+    );
+    assert!(!files.is_empty());
+    let objects = git(
+        &source,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "objects",
+        ],
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    git(repo, &["init", "--template=", "-q", "-b", "main"]);
+    write(
+        repo,
+        ".git/objects/info/alternates",
+        &format!("{objects}\n"),
+    );
+    git(repo, &["commit", "--allow-empty", "-qm", "root"]);
+    let base = git(repo, &["rev-parse", "HEAD"]);
+    success(invoke(
+        Command::new("git")
+            .current_dir(repo)
+            .args(["update-index", "-z", "--index-info"]),
+        &files,
+    ));
+    git(repo, &["commit", "-qm", "package"]);
+    let head = git(repo, &["rev-parse", "HEAD"]);
+    let output = policy(
+        repo,
+        &["history-scan", "range", "--base", &base, "--head", &head],
+    );
+    let report = String::from_utf8(success(output)).unwrap();
+    assert!(report.contains("summary: findings=0 status=clean"));
+}

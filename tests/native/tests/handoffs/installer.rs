@@ -1646,3 +1646,24 @@ fn installed_maintenance_guide_matches_the_proposal_and_rejects_stale_approval()
     assert_eq!(fs::read(dir.join("AGENTS.md")).unwrap(), rules);
     assert!(!dir.join(".ai-olympus").exists());
 }
+
+#[test]
+fn installed_history_audit_documents_failures_and_private_reporting() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for skills in [".agents/skills", ".claude/skills"] {
+        let path = dir.join(skills).join("git-history-exposure-audit");
+        assert!(!path.join("scripts/history-scan.sh").exists());
+        let guide = fs::read_to_string(path.join("SKILL.md")).unwrap();
+        for requirement in [
+            "~/.local/bin/ai-agent-policy history-scan",
+            "`0` no finding, `5` findings, `3` a failed or incomplete scan, `4` a refused target",
+            "Two findings of one value in one run carry one fingerprint. Two runs never match.",
+            "The full-audit report is never published.",
+            "The skill never reads the `secret-scanning/alerts` endpoint",
+        ] {
+            assert!(guide.contains(requirement), "{skills}: {requirement}");
+        }
+    }
+}
