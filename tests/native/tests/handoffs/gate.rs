@@ -645,3 +645,38 @@ fn verify_candidate(manifest: Value, expected: &str, observe_outcome: bool) {
     );
     assert_eq!(classify("ok"), before);
 }
+
+#[test]
+fn router_report_refreshes_visible_pr_risk() {
+    let dir = tempfile::tempdir().unwrap();
+    let router = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-router");
+    let report = success(super::common::invoke(
+        Command::new(router).current_dir(dir.path()).args(["olympus-risk", "--merge-risk", "--diff", "-"]),
+        b"diff --git a/config/example.php b/config/example.php\n--- a/config/example.php\n+++ b/config/example.php\n@@ -1 +1 @@\n-old\n+new\n",
+    ));
+    let risk = dir.path().join("risk");
+    let body = dir.path().join("body");
+    fs::write(&risk, report).unwrap();
+    let tail = "\n\n## Summary\nPreserve this line.\n";
+    let original = format!(
+        "## Merge risk 🔴 high\n\n**Door:** two-way no rollback signal\n**Blast radius:** STANDARD (old){tail}"
+    );
+    fs::write(&body, &original).unwrap();
+    let refreshed = String::from_utf8(success(
+        Command::new(bin("ai-review-engine"))
+            .arg("pr-body")
+            .arg(root().join("skills"))
+            .arg("--file")
+            .arg(&body)
+            .arg("--refresh-risk")
+            .arg(&risk)
+            .output()
+            .unwrap(),
+    ))
+    .unwrap();
+    assert!(refreshed.starts_with("## Merge risk 🟡 medium\n\n**Door:** one-way config-infrastructure (config/example.php)\n**Blast radius:** CRITICAL (shared-core-architecture, "), "{refreshed}");
+    assert!(refreshed.ends_with(tail));
+    assert_eq!(fs::read_to_string(body).unwrap(), original);
+}
