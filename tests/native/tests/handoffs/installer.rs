@@ -1667,3 +1667,23 @@ fn installed_history_audit_documents_failures_and_private_reporting() {
         }
     }
 }
+
+#[test]
+fn installed_database_evidence_matches_both_clients() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for relative in [
+        "SKILL.md",
+        "templates/cr-report.md",
+        "references/explain-reading.md",
+    ] {
+        let read = |folder: &str| {
+            fs::read_to_string(dir.join(folder).join("mysql-problem-solver").join(relative))
+                .unwrap()
+        };
+        let text = read(".agents/skills");
+        assert!(!text.trim().is_empty());
+        assert_eq!(text, read(".claude/skills"), "{relative}");
+    }
+}
