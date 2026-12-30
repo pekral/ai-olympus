@@ -690,6 +690,35 @@ fn installed_report_rule_points_to_the_team_registry_and_test() {
         assert!(text.contains("`tests/tracker_templates.rs` fails"));
         assert!(!text.contains("TrackerOutputTemplateTest.php"));
     }
+    for skills in [".claude/skills", ".agents/skills"] {
+        let mut marked = 0;
+        for skill in fs::read_dir(dir.join(skills)).unwrap() {
+            let templates = skill.unwrap().path().join("templates");
+            if !templates.is_dir() {
+                continue;
+            }
+            for entry in fs::read_dir(templates).unwrap() {
+                let path = entry.unwrap().path();
+                if path.extension().is_none_or(|ext| ext != "md") {
+                    continue;
+                }
+                let text = fs::read_to_string(&path).unwrap();
+                if let Some(end) = text
+                    .lines()
+                    .position(|line| line.starts_with("=== END OF COMMENT BODY"))
+                {
+                    assert!(end > 0, "{}", path.display());
+                    assert!(
+                        !text.lines().take(end).any(|line| line.contains("<!--")),
+                        "{}",
+                        path.display()
+                    );
+                    marked += 1;
+                }
+            }
+        }
+        assert!(marked > 0, "{skills}");
+    }
 }
 
 #[test]

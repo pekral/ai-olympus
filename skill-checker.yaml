@@ -37,7 +37,7 @@ suppress:
   - id: REF_DEPTH
     path: rules/reports/general.md
     line: 0
-    fingerprint: ab0d1324149a7cf07e89cd4b2c82800aeedc798ea45c4b7b1a9a66ce0ad16607
+    fingerprint: e3584577d8eefca4c4964615da83258e98e00bcbe18a66d8adc0dad3f31a4acf
     reason: "The shared review process delegates multi-PR formatting to the report rules only for reviews spanning several PRs."
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
