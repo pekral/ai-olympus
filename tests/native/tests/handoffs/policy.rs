@@ -174,6 +174,93 @@ fn documentation_site_publishes_only_the_selected_pages_and_assets() {
     success(validate(&input));
 }
 
+#[test]
+fn label_seeding_uses_one_resolved_target_and_stops_on_failure() {
+    let team = bin("ai-team");
+    let list = String::from_utf8(success(
+        Command::new(&team)
+            .args(["seed-labels", "--list"])
+            .output()
+            .unwrap(),
+    ))
+    .unwrap();
+    let labels = [
+        "priority: critical|b60205|",
+        "priority: high|d93f0b|",
+        "priority: medium|fbca04|",
+        "priority: low|0e8a16|",
+        "bug|d73a4a|",
+        "enhancement|a2eeef|",
+        "documentation|0075ca|",
+        "question|d876e3|",
+        "test|bfd4f2|",
+        "refactor|c5def5|",
+        "chore|cfd3d7|",
+        "security|ee0701|",
+        "marketing|f9d0c4|",
+        "plan|5319e7|",
+        "effort: small|c2e0c6|",
+        "effort: medium|fef2c0|",
+        "effort: large|e99695|",
+    ];
+    assert_eq!(list.matches('\n').count(), 17);
+    assert_eq!(list.matches("priority: ").count(), 4);
+    assert_eq!(list.matches("effort: ").count(), 3);
+    for name in labels {
+        assert!(list.lines().any(|line| line.starts_with(name)), "{name}");
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let stub = dir.join("fixture.rs");
+    fs::write(&stub,r#"use std::{io::Write,env,fs::OpenOptions};
+fn main(){
+let args=env::args().skip(1).collect::<Vec<_>>();
+writeln!(OpenOptions::new().append(true).open("calls").unwrap(),"{}",args.join(" ")).unwrap();
+if args[0]=="repo"{println!("owner/project");if env::var("FAIL").unwrap()=="resolve"{std::process::exit(1);}}
+else if env::var("FAIL").unwrap()=="write"{eprintln!("permission denied");std::process::exit(1);}
+}"#).unwrap();
+    success(
+        Command::new("rustc")
+            .arg(&stub)
+            .arg("-o")
+            .arg(dir.join("gh"))
+            .output()
+            .unwrap(),
+    );
+    for (failure, code, writes) in [("resolve", 3, 0), ("write", 3, 1), ("none", 0, 17)] {
+        fs::write(dir.join("calls"), "").unwrap();
+        let out = Command::new(&team)
+            .env_clear()
+            .current_dir(dir)
+            .env("HOME", dir)
+            .env("PATH", dir)
+            .env("FAIL", failure)
+            .arg("seed-labels")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code));
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        let mut lines = calls.lines();
+        assert_eq!(
+            lines.next(),
+            Some("repo view --json nameWithOwner --jq .nameWithOwner")
+        );
+        assert_eq!(lines.clone().count(), writes);
+        for call in lines {
+            assert!(
+                call.starts_with("label create ") && call.ends_with("--force --repo owner/project")
+            );
+            assert!(
+                out.stdout
+                    .starts_with(b"ai-team seed-labels: target repository: owner/project")
+            );
+        }
+        if failure == "write" {
+            assert!(String::from_utf8_lossy(&out.stderr).contains("permission denied"));
+        }
+    }
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
