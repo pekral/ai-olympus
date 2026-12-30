@@ -463,6 +463,15 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
         ]
         .join("\n");
         assert!(!reviewer.contains("never to pass `--create`"), "{client}");
+        for symbolic in ["..HEAD", "is-ancestor <baseline> HEAD"] {
+            assert!(
+                reviewer
+                    .split(symbolic)
+                    .skip(1)
+                    .all(|tail| tail.starts_with(|c: char| c.is_alphanumeric() || c == '_')),
+                "{client}: {symbolic}"
+            );
+        }
         for retired in [
             "--operator-authorised",
             "maxIterations = 3",
@@ -1005,6 +1014,92 @@ fn installed_review_templates_preserve_full_security_scope() {
     }
 }
 
+#[test]
+fn installed_review_clients_keep_shared_instructions() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for role in ["donatello", "leonardo", "splinter"] {
+        let adapter = fs::read_to_string(dir.join(format!(".codex/agents/{role}.toml"))).unwrap();
+        assert!(
+            adapter.contains("- Escalated tier: the strongest model this session can select;"),
+            "{role}"
+        );
+        assert!(adapter.contains("`@rules/compound-engineering/orchestration.md` *Adaptive routing* decides **when** a step escalates"), "{role}");
+    }
+    for (claude, codex, marker) in [
+        (
+            ".claude/rules/compound-engineering/orchestration.md",
+            ".codex/rules/compound-engineering/orchestration.md",
+            "**A `CRITICAL` tier is that evidence, so it escalates from the first dispatch.**",
+        ),
+        (
+            ".claude/rules/code-review/general.md",
+            ".codex/rules/code-review/general.md",
+            "## Review-Only Constraints",
+        ),
+        (
+            ".claude/rules/code-review/review-rounds.md",
+            ".codex/rules/code-review/review-rounds.md",
+            "### A light round after a small delta (issue #599)",
+        ),
+        (
+            ".claude/skills/process-code-review/references/close-the-defect-class.md",
+            ".agents/skills/process-code-review/references/close-the-defect-class.md",
+            "# Close the whole class of defect — in the first fix round",
+        ),
+        (
+            ".claude/skills/process-code-review/references/review-state.md",
+            ".agents/skills/process-code-review/references/review-state.md",
+            "# Review finding state",
+        ),
+        (
+            ".claude/command-support/_shared/orchestration/review-review-state.inc",
+            ".codex/commands/_shared/orchestration/review-review-state.inc",
+            "### From the cap round on, the orchestrator decides",
+        ),
+        (
+            ".claude/command-support/_shared/krang-workflow.inc",
+            ".codex/commands/_shared/krang-workflow.inc",
+            "~/.local/bin/ai-team route --tier",
+        ),
+        (
+            ".claude/command-support/_shared/krang-workflow.inc",
+            ".codex/commands/_shared/krang-workflow.inc",
+            "**A `CRITICAL` run is escalated from its first dispatch:**",
+        ),
+        (
+            ".claude/agents/donatello.md",
+            ".codex/agent-instructions/donatello.md",
+            "## Fix round — close the whole class of defect",
+        ),
+        (
+            ".claude/agents/leonardo.md",
+            ".codex/agent-instructions/leonardo.md",
+            "## Review scope — the current diff only",
+        ),
+        (
+            ".claude/agents/splinter.md",
+            ".codex/agent-instructions/splinter.md",
+            "- `review depth: light` or `review depth: full` from round 2 on.",
+        ),
+    ] {
+        for path in [claude, codex] {
+            let text = fs::read_to_string(dir.join(path)).unwrap();
+            assert!(
+                !text.is_empty() && text.contains(marker),
+                "{path}: {marker}"
+            );
+        }
+    }
+    for folder in [".claude/command-support/_shared", ".codex/commands/_shared"] {
+        let root = dir.join(folder);
+        assert!(!root.join("review-state.sh").exists());
+        let guide = fs::read_to_string(root.join("orchestration/review-review-state.inc")).unwrap();
+        assert!(guide.contains("~/.local/bin/ai-review-engine review-state"));
+        assert!(guide.contains("The delta paths are `git diff --no-renames --name-only <reviewedRevision>..<head SHA>`, and the delta line counts are `git diff --no-renames --numstat <reviewedRevision>..<head SHA>`"), "{folder}");
+    }
+}
 #[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
