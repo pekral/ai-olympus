@@ -645,6 +645,28 @@ fn stack_titles_are_inert_in_jira_headings() {
 }
 
 #[test]
+fn installed_settle_step_resolves_the_output_guide_and_the_owner() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for (client, skills) in [(".claude", ".claude/skills"), (".codex", ".agents/skills")] {
+        let base = dir.join(skills).join("code-review");
+        let guide = fs::read_to_string(base.join("SKILL.md")).unwrap();
+        assert!(guide.contains(
+            "Read and apply `references/review-output-rules.md` before preparing any review output."
+        ));
+        let output = fs::read_to_string(base.join("references/review-output-rules.md")).unwrap();
+        let title = "Settle open points before publishing — procedure";
+        assert!(output.contains(&format!("review-process.md` *{title}*")));
+        let rule = fs::read_to_string(dir.join(client).join("rules/code-review/review-process.md"))
+            .unwrap();
+        assert_eq!(rule.matches(&format!("## {title}")).count(), 1);
+        assert!(rule.contains("**At most 10 checks per run.**"));
+        assert!(rule.contains("**60 seconds per check**"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
