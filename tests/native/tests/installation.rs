@@ -705,6 +705,56 @@ fn social_preview_raster_is_bound_to_the_source_svg() {
 }
 
 #[test]
+fn demo_replay_matches_the_verified_asset_and_installation_guide() {
+    use sha2::{Digest, Sha256};
+    let gif = "assets/demo-run.gif";
+    let svg = "assets/demo-run.svg";
+    let digest = Sha256::digest(fs::read(project_root().join(gif)).unwrap());
+    assert_eq!(
+        format!("{digest:x}"),
+        "a433a57bc37690c958a1b899839e6187897208b94dbdf37ea73a86d4be1db151"
+    );
+    let composer: serde_json::Value = serde_json::from_str(&read("composer.json")).unwrap();
+    let excludes = composer["archive"]["exclude"].as_array().unwrap();
+    let attrs = read(".gitattributes");
+    for asset in [gif, svg] {
+        assert!(excludes.contains(&serde_json::json!(format!("/{asset}"))));
+        assert!(
+            attrs
+                .lines()
+                .any(|line| line == format!("/{asset} export-ignore"))
+        );
+    }
+    let readme = read("README.md");
+    let (screen, rest) = readme.split_once("## Why AI Olympus").unwrap();
+    assert!(rest.contains("## Documentation"));
+    let (value, after) = screen.split_once(gif).unwrap();
+    assert!(value.contains("reviewed and tested pull request"));
+    for expected in [
+        "https://github.com/pekral/ai-olympus/issues/911",
+        "https://github.com/pekral/ai-olympus/pull/916#pullrequestreview-6336011298",
+        "https://github.com/pekral/ai-olympus/pull/916)",
+        "composer require pekral/ai-olympus:",
+    ] {
+        assert!(after.contains(expected), "{expected}");
+    }
+    let (_, instructions) = after
+        .split_once("composer olympus -- install --force\n```")
+        .unwrap();
+    assert!(
+        instructions
+            .trim()
+            .starts_with("This needs PHP 8.2 or newer")
+    );
+    assert!(!instructions.contains("```"));
+    assert!(
+        !instructions
+            .lines()
+            .any(|line| (2..=6).any(|n| line.starts_with(&format!("{} ", "#".repeat(n)))))
+    );
+}
+
+#[test]
 fn marketplace_exposes_one_assembled_plugin_without_runtime_overrides() {
     let load = |path| serde_json::from_str::<serde_json::Value>(&read(path)).unwrap();
     let market = load(".claude-plugin/marketplace.json");
