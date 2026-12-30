@@ -409,6 +409,23 @@ fn memory_store_is_not_an_installer_dependency() {
 }
 
 #[test]
+fn memory_promotion_guide_matches_installed_skills() {
+    assert!(
+        !project_root()
+            .join("skills/compact-project-memory")
+            .exists()
+    );
+    assert!(!read("docs/skills.md").contains("compact-project-memory"));
+    let changelog = read("CHANGELOG.md");
+    assert!(changelog.contains("Run `install --prune` to delete the installed `skills/compact-project-memory/` copy in a consuming project. The change touches `rules/compound-engineering/memory.md`"));
+    assert!(!changelog.contains("delete the installed copy ("));
+
+    assert!(changelog.contains(
+        "After `written`, `krang` closes the proposal issue of the written candidate as completed"
+    ));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
@@ -722,7 +739,9 @@ fn catalog_counts_installed_skills_and_lists_infrastructure_guidance() {
     assert!(installation.contains("An absent, non-string, or unknown value means `relaxed`."));
     assert!(read("docs/agents.md").contains("`@skills/agent-voice/SKILL.md` *A review loop that needs the reader waits for their decision*"));
     assert!(catalog.contains(&format!("All {n} skills this package ships")));
-    assert!(read("README.md").contains(&format!("{n} reusable skills")));
+    let readme = read("README.md");
+    assert!(readme.contains(&format!("{n} reusable skills")));
+    assert!(readme.contains(&format!("loads all {n} skills")));
     assert!(read("docs/installation.md").contains(&format!("| {n} skills (`skills/*/SKILL.md`)")));
     assert!(catalog.contains("| [`merge-github-pr-fast`](https://github.com/agentic-vibes/ai-team/blob/main/profiles/olympus/skills/merge-github-pr-fast/SKILL.md) |"));
     assert!(read("CHANGELOG.md").contains(

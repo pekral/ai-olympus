@@ -99,6 +99,37 @@ fn prevention_only_offers_a_delivered_role_and_path_match() {
 }
 
 #[test]
+fn advisory_search_failures_are_reported_but_do_not_block_dispatch() {
+    let p = Project::new();
+    p.seed("donatello");
+    for (key, extra, status) in [
+        ("r1", vec![], "no-terms"),
+        (
+            "r2",
+            vec!["--path", "src/PathJoin.php", "--binary", "missing-binary"],
+            "unavailable",
+        ),
+    ] {
+        let opts = ["--phase", "critical", "--role", "donatello", "--key", key];
+        p.read("require", &opts, &[], 3);
+        let result = p.read("read", &opts, &extra, 0);
+        assert_eq!(json(result.as_bytes())["status"], status, "{result}");
+        p.read("require", &opts, &[], 0);
+    }
+    let report = p.read("report", &[], &[], 0);
+    assert_eq!(report.lines().count(), 2, "{report}");
+    assert!(
+        report.contains("critical/r1 donatello: no-terms"),
+        "{report}"
+    );
+    assert!(
+        report.contains("critical/r2 donatello: unavailable"),
+        "{report}"
+    );
+    assert_eq!(p.offers(), 0);
+}
+
+#[test]
 fn a_dispatch_needs_its_read_record_and_receives_the_packed_lesson() {
     let p = Project::new();
     p.seed("donatello");
