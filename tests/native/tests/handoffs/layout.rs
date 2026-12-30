@@ -155,6 +155,33 @@ fn legacy_publication_checks_markers_and_keeps_internal_fields_out_of_the_body()
     assert!(comments.contains("Use the existing implementation in <code>app/Support/RateLimit/DailyQuota.php&#58;12</code> instead of repeating the logic."),"{comments}");
 }
 #[test]
+fn discussed_claims_require_results_and_evidence_before_a_write() {
+    let changelog = fs::read_to_string(root().join("CHANGELOG.md")).unwrap();
+    assert!(changelog.contains("A published review carries a fourth header line, `Reviewed assignment fingerprint:`, whenever the script can compute its value."));
+    assert!(!changelog.contains("Every published review now carries a fourth header line"));
+    let (mut walk, findings) = inputs();
+    let row = json!({"item":"The update runs once","url":null,"date":"2026-10-04","result":"does not hold","remainder":null,"evidence":null});
+    for invalid in [Value::Null, json!("does not hold"), json!("holds in part")] {
+        walk["discussed"] = json!([row]);
+        walk["discussed"][0]["result"] = invalid.clone();
+        if invalid == "holds in part" {
+            walk["discussed"][0]["remainder"] = json!("The retry still duplicates writes");
+        }
+        assert!(render(&walk, &findings).unwrap_err().contains("discussed"));
+    }
+    walk["discussed"] = json!([row]);
+    walk["discussed"][0]["evidence"] = json!({"ran":"retry test","expected":"one write","actual":"two writes","head":"7c1d2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","review_url":null});
+    let body = render(&walk, &findings).unwrap();
+    assert!(body.contains("two writes"));
+    assert!(body.contains("**does not hold**"));
+    let accepted = json!({"item":"Question","date":"2026-10-04","result":"holds","remainder":null,"url":null,"evidence":null});
+    walk["discussed"] = Value::Array(vec![accepted.clone(); 100]);
+    assert!(render(&walk, &findings).is_ok());
+    walk["discussed"].as_array_mut().unwrap().push(accepted);
+    assert!(render(&walk, &findings).unwrap_err().contains("discussed"));
+}
+
+#[test]
 fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {
     let (walk, findings) = inputs();
     let body = render(&walk, &findings).unwrap();
