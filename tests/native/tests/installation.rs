@@ -86,6 +86,13 @@ fn retired_roles_guide() {
 }
 
 #[test]
+fn qa_sandbox_guide() {
+    let text = read("docs/agents.md");
+    assert!(text.contains("the project's own `interactive-testing` skill when it ships one"));
+    assert!(text.contains("The former reviewer `argos` maps to `leonardo`; the former acceptance tester `argus` maps to `raphael`."));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
