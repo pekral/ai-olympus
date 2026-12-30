@@ -93,6 +93,13 @@ fn qa_sandbox_guide() {
 }
 
 #[test]
+fn private_plan_guide() {
+    let text = read("docs/agents.md");
+    assert!(text.contains("tools: Read, Glob, Grep, Bash, WebSearch, WebFetch"));
+    assert!(!text.contains("A read-only reviewer needs `Read, Glob, Grep, Bash` only."));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
