@@ -1029,6 +1029,21 @@ fn installed_review_clients_keep_shared_instructions() {
     }
     for (claude, codex, marker) in [
         (
+            ".claude/rules/compound-engineering/memory.md",
+            ".codex/rules/compound-engineering/memory.md",
+            "A `CRITICAL` tier from `ai-agent-router olympus-risk` alone never triggers a read.",
+        ),
+        (
+            ".claude/rules/compound-engineering/memory.md",
+            ".codex/rules/compound-engineering/memory.md",
+            "**`krang` is the only writer.**",
+        ),
+        (
+            ".claude/rules/compound-engineering/orchestration.md",
+            ".codex/rules/compound-engineering/orchestration.md",
+            "it skips no gate, changes no reviewer, and weakens no convergence criterion",
+        ),
+        (
             ".claude/skills/resolve-issue/references/claim-issue.md",
             ".agents/skills/resolve-issue/references/claim-issue.md",
             "A claim the orchestrator already holds is a re-entry, never a conflict.",
