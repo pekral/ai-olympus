@@ -382,6 +382,14 @@ fn krang_start_guide() {
 }
 
 #[test]
+fn queue_guide_limits_reuse_to_trusted_authors() {
+    let docs = read("docs/workflows.md");
+    let text = docs.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(text.contains("only when the author of that issue is trusted"));
+    assert!(!text.contains("a recurring report"));
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()

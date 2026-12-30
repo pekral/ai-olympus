@@ -449,6 +449,56 @@ fn route_does_not_accept_a_helper_override() {
     expect(out, 1);
 }
 
+#[test]
+fn queue_parallelism_uses_the_trusted_manifest() {
+    let output = success(
+        Command::new(bin("ai-team"))
+            .args(["queue", "order", "--self-test"])
+            .output()
+            .unwrap(),
+    );
+    assert!(String::from_utf8_lossy(&output).contains("order-work-queue self-test: PASS"));
+    let router = std::env::home_dir()
+        .unwrap()
+        .join(".local/share/ai-olympus/bin/ai-agent-router");
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    init(dir);
+    for (limit, expected) in [(3, 3), (1, 1), (4, 2), (0, 2)] {
+        let config = if limit == 0 {
+            serde_json::json!({"gate":["make check"]})
+        } else {
+            serde_json::json!({"parallel":{"max-units":limit}})
+        };
+        write(
+            dir,
+            "composer.json",
+            &serde_json::json!({"extra":{"ai-olympus":config}}).to_string(),
+        );
+        git(dir, &["add", "composer.json"]);
+        git(dir, &["commit", "-qm", "Parallelism"]);
+        git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        write(dir, "composer.json", "{}");
+        let out = success(invoke(
+            Command::new(&router).current_dir(dir).arg("parallel"),
+            b"a|FAST||a.md\nb|FAST||b.md\nc|FAST||c.md\nd|FAST||d.md\n",
+        ));
+        let plan = String::from_utf8(out).unwrap();
+        assert!(
+            plan.lines()
+                .any(|line| line == format!("max_concurrent={expected}")),
+            "{plan}"
+        );
+        assert!(!plan.contains("max_concurrent=4"));
+        match expected {
+            1 => assert!(plan.contains("batches=4")),
+            2 => assert!(plan.contains("batch.1=a,b") && plan.contains("batch.2=c,d")),
+            3 => assert!(plan.contains("batch.1=a,b,c")),
+            _ => unreachable!(),
+        }
+    }
+}
+
 fn policy(dir: &Path, args: &[&str]) -> Output {
     invoke(
         Command::new(bin("ai-agent-policy"))
