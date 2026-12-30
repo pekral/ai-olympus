@@ -768,6 +768,118 @@ fn known_merge_verification_binds_private_state_to_the_exact_pr_and_head() {
     );
 }
 #[test]
+fn cap_decides_the_moderate_before_the_security_round() {
+    let cleared = Review::new(Some(1), false);
+    cleared.record(&report('1', false));
+    assert_eq!(
+        cleared.late(&report('1', true))["verdict"],
+        "security-round"
+    );
+    assert_eq!(cleared.record(&report('2', false))["verdict"], "converged");
+    assert_eq!(cleared.record(&report('3', false))["verdict"], "converged");
+    let changed = Review::new(Some(1), false);
+    changed.record(&report('1', false));
+    changed.late(&report('1', true));
+    let other = report('2', true).replace("src/example.rs", "src/second.rs");
+    assert_eq!(changed.record(&other)["verdict"], "fix-round");
+    let review = Review::new(Some(1), false);
+    let ordinary = report('1', true)
+        .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+        .replace("🔴 Critical 1.", "🟡 Moderate 1.");
+    let first = review.record(&ordinary);
+    assert_eq!(first["verdict"], "deferral-required", "{first}");
+    let security = report('1', true).replace("src/example.rs", "src/security.rs");
+    let mixed = review.late(&security);
+    assert_eq!(mixed["verdict"], "deferral-required", "{mixed}");
+    let state = review.state();
+    let find = |file: &str| {
+        state["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["file"] == file)
+            .unwrap()["finding_id"]
+            .as_str()
+            .unwrap()
+    };
+    let defer = |file: &str| {
+        review.run(
+            "defer",
+            &[
+                "--finding",
+                find(file),
+                "--reason",
+                "Outside the requested correction",
+                "--outside-assignment",
+            ],
+            "",
+        )
+    };
+    assert!(!defer("src/security.rs").status.success());
+    assert_eq!(review.state(), state);
+    success(defer("src/example.rs"));
+    assert_eq!(
+        review.ok("evaluate", &["--skills", "."], "")["verdict"],
+        "security-round"
+    );
+    fs::write(review.0.path().join("changes"), "src/security.rs\n").unwrap();
+    assert_eq!(review.record(&report('2', false))["verdict"], "converged");
+    let after = review.state();
+    assert_eq!(after["rounds"].as_array().unwrap().len(), 2);
+    assert_eq!(after["deferrals"].as_array().unwrap().len(), 1, "{after}");
+    assert_eq!(after["deferrals"][0]["finding_id"], find("src/example.rs"));
+    assert_eq!(after["deferrals"][0]["decision"], "outside-assignment");
+}
+#[test]
+fn delta_depth_requires_a_small_exact_text_change() {
+    let review = Review::new(Some(4), false);
+    let dir = review.0.path();
+    let depth = |paths: &str, stats: &str| {
+        fs::write(dir.join("changes"), paths).unwrap();
+        fs::write(dir.join("numstat"), stats).unwrap();
+        review.ok(
+            "scope",
+            &["--changed-files", "changes", "--numstat", "numstat"],
+            "",
+        )
+    };
+    let file = "src/example.rs";
+    let small = "1\t0\tsrc/example.rs\n";
+    assert_eq!(depth(file, small)["depth"], "full");
+    review.record(&report('1', false));
+    for (removed, expected) in [(49, "light"), (50, "light"), (51, "full")] {
+        let result = depth(file, &format!("50\t{removed}\t{file}\n"));
+        assert_eq!(result["depth"], expected, "{result}");
+    }
+    for (n, expected) in [(4, "light"), (5, "light"), (6, "full")] {
+        let paths = (0..n)
+            .map(|i| format!("src/file{i}.rs"))
+            .collect::<Vec<_>>();
+        let stats = paths
+            .iter()
+            .map(|p| format!("1\t0\t{p}\n"))
+            .collect::<String>();
+        assert_eq!(depth(&paths.join("\n"), &stats)["depth"], expected);
+    }
+    for stats in [
+        "",
+        "-\t-\tsrc/example.rs",
+        "1 0 src/example.rs",
+        "1\t0\tother.rs",
+        "1\t0\told => src/example.rs",
+    ] {
+        assert_eq!(depth(file, stats)["depth"], "full", "{stats}");
+    }
+    assert_eq!(
+        review.ok("scope", &["--changed-files", "changes"], "")["depth"],
+        "full"
+    );
+    let path = "app/Http/Middleware/Authenticate.php";
+    assert_eq!(depth(path, &format!("1\t0\t{path}"))["depth"], "full");
+    review.late(&report('1', true));
+    assert_eq!(depth(file, small)["depth"], "full");
+}
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [
