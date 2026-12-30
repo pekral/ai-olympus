@@ -38,6 +38,43 @@ fn keys(text: &str) -> BTreeSet<&str> {
 }
 
 #[test]
+fn validation_guide_tracks_effort_and_current_head_handoffs() {
+    let text = read("docs/agents.md");
+    for phrase in [
+        "`krang` and `michelangelo` run at `high` by an explicit decision of the repository owner. `raphael` runs at `medium`",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "set to `max` on every agent",
+        "set to `high` on every agent",
+    ] {
+        assert!(!text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "and always once after the `leonardo` CR converges",
+        "once after the `leonardo` CR converges (every run)",
+        "always after the CR converges",
+    ] {
+        assert!(!text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "unless `krang` skipped that pass because the converged head already carries a green validation from this run",
+        "after the CR converges unless the converged head already carries a green validation from this run",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+    for phrase in ["`donatello`'s scoped-validation handoff (the executed tests"] {
+        assert!(!text.contains(phrase), "{phrase}");
+    }
+    for phrase in [
+        "`donatello`'s handoff for the current head SHA (the executed tests, the coverage verdict, the acceptance-criteria statuses)",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
