@@ -463,6 +463,15 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
         ]
         .join("\n");
         assert!(!reviewer.contains("never to pass `--create`"), "{client}");
+        for retired in [
+            "out-of-scope handoff",
+            "The review covers exactly four areas, in this order",
+            "**Critical out-of-scope findings:**",
+            "any filed out-of-scope issue",
+            "**Out-of-scope observations:**",
+        ] {
+            assert!(!reviewer.contains(retired), "{client}: {retired}");
+        }
         assert_eq!(
             reviewer
                 .matches("Which skills the review deliberately does **not** run as a lens")
