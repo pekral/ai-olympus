@@ -472,6 +472,7 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
             "--method GET",
             "--no-ext-diff",
             "check budget reached",
+            "it holds the only saved copy of an uncommitted fix",
         ] {
             assert!(!reviewer.contains(retired), "{client}: {retired}");
         }
@@ -809,7 +810,7 @@ fn stopped_swap_keeps_ignored_work_visible_to_cleanup() {
     assert!(git(&tree, &["status", "--porcelain"]).is_empty());
     if success(Command::new("id").arg("-u").output().unwrap()) != b"0\n" {
         let permissions = fs::metadata(&parent).unwrap().permissions();
-        fs::set_permissions(&parent, fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o000)).unwrap();
         let unreadable = list();
         fs::set_permissions(&parent, permissions).unwrap();
         assert_eq!(unreadable.status.code(), Some(1));
