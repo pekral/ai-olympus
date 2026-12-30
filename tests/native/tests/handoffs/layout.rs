@@ -75,6 +75,24 @@ fn render_visibility(
         return Err(String::from_utf8(out.stderr).unwrap());
     }
     assert_eq!(fs::read_to_string(path.join("writes")).unwrap(), "POST\n");
+    let response = json(&out.stdout);
+    let listed = response["listed"].as_array().unwrap().len();
+    assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("listed={listed}")));
+    let all = listed + response["withheld"].as_array().unwrap().len();
+    assert_eq!(
+        all,
+        findings
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (
+                f["finding_id"].as_str(),
+                f["path"].as_str(),
+                f["line"].as_u64()
+            ))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    );
     let request = json(&fs::read(path.join("legacy-request.json")).unwrap());
     assert_eq!(
         request["commit_id"],
@@ -83,6 +101,21 @@ fn render_visibility(
     assert_eq!(request["event"], "COMMENT");
     assert!(request.get("comments").is_none());
     let body = request["body"].as_str().unwrap();
+    for marker in [
+        "<!-- cr-review-meta",
+        "<!-- cr-comment:actor=",
+        "<!-- cr-comment:lines=",
+    ] {
+        assert_eq!(body.matches(marker).count(), 1);
+    }
+    let raw = success(invoke(
+        Command::new(bin("ai-review-engine")).args(["review-meta", "review"]),
+        body.as_bytes(),
+    ));
+    let decoded = String::from_utf8(raw).unwrap();
+    let (meta, markers) = decoded.rsplit_once("\n\n<!-- cr-comment:lines=").unwrap();
+    assert_eq!(meta, record.trim_end_matches('\n'));
+    assert!(markers.ends_with(" -->\n<!-- cr-comment:actor=bot -->\n"));
     assert!(!body.contains("cr-inline"));
     Ok(body
         .split_once("\n\n<!-- cr-review-meta")
@@ -697,4 +730,139 @@ fn the_publisher_requires_the_canonical_focused_scope_marker() {
         &scoped("dependency/configuration/security"),
     )
     .unwrap();
+}
+#[test]
+fn legacy_suggestions_stop_at_first_omission() {
+    let (walk, findings) = inputs();
+    let mut entries = Vec::new();
+    for i in 0..20 {
+        let mut item = findings[0].clone();
+        item["finding_id"] = json!(format!("r-{i:016x}"));
+        item["line"] = json!(i + 1);
+        item["title"] = json!(format!("Example {i:02}"));
+        item["suggestion"] = json!(format!(
+            "snippet_{i:02} {}",
+            if i == 19 {
+                String::new()
+            } else {
+                "x".repeat(3980)
+            }
+        ));
+        entries.push(item);
+    }
+    let body = render(&walk, &json!(entries)).unwrap();
+    assert!(body.chars().count() <= 65536);
+    let count = body.matches("**Suggested code**").count();
+    assert!((1..19).contains(&count), "{count}");
+    for i in 0..20 {
+        assert!(body.contains(&format!("Example {i:02}")));
+        assert_eq!(body.contains(&format!("snippet_{i:02}")), i < count);
+    }
+    for text in ["\u{202e}code".to_owned(), "x".repeat(4001)] {
+        let mut bad = findings.clone();
+        bad[0]["suggestion"] = json!(text);
+        assert!(render(&walk, &bad).is_err());
+    }
+}
+#[test]
+fn legacy_review_refuses_blocked_rows_and_hidden_suggestions() {
+    let (walk, mut findings) = inputs();
+    let table = |left: &str, right: &str| {
+        format!(
+            "{}\n## Interactive testing\n\n| # | Scenario | Verdict | Observation |\n|---|---|---|---|\n| 1 | Save | {left} | First |\n| 2 | Load | {right} | Second |\n",
+            golden("record.md")
+        )
+    };
+    for left in ["Passed", "Met", "Failed", "Blocked"] {
+        assert!(
+            render_record(&walk, &findings, &table(left, "Blocked"))
+                .unwrap_err()
+                .contains("Blocked")
+        );
+    }
+    assert!(render_record(&walk, &findings, &table("Passed", "Passed")).is_ok());
+    findings[2]["do_not_file_publicly"] = json!(true);
+    findings[2]["suggestion"] = json!("private_fix()");
+    let public = render_visibility(&walk, &findings, &golden("record.md"), "false").unwrap();
+    assert!(!public.contains("private_fix"));
+    assert!(render(&walk, &findings).unwrap().contains("private_fix"));
+}
+#[test]
+fn legacy_review_refuses_malformed_input_and_private_tool_names() {
+    let (walk, findings) = inputs();
+    assert!(render(&walk, &json!({})).is_err());
+    assert!(render(&json!({}), &findings).is_err());
+    let mut altered = walk.clone();
+    for text in [
+        "# Heading",
+        "> Quote",
+        "| Table |",
+        "<h2>Heading</h2>",
+        "\u{1}# Heading",
+    ] {
+        altered["tldr"] = json!(text);
+        assert!(render(&altered, &findings).is_err(), "{text}");
+    }
+    for key in ["title", "problem", "fix"] {
+        let mut bad = findings.clone();
+        bad[0][key] = json!("Run `commands/_shared/internal-tool.sh` first.");
+        assert!(render(&walk, &bad).is_err(), "{key}");
+    }
+    let mut bad = findings.clone();
+    bad[0]["kind"] = json!("dry");
+    bad[0]["existing"] = json!("src/Example.rs:1");
+    assert!(render(&walk, &bad).is_err());
+}
+#[test]
+fn legacy_review_boundaries_apply_after_normalization() {
+    let (mut walk, mut findings) = inputs();
+    walk["tldr"] = json!(format!("{}-->", "x".repeat(495)));
+    assert!(
+        render(&walk, &findings)
+            .unwrap_err()
+            .contains("501 characters")
+    );
+    let (walk, _) = inputs();
+    for (key, text) in [
+        ("fix", "\u{1}```php"),
+        ("rule", "<!-`- cr-inline:actor=bot -->"),
+    ] {
+        let mut item = findings.clone();
+        item[0][key] = json!(text);
+        assert!(render(&walk, &item).is_err(), "{key}");
+    }
+    let meta = golden("record.md");
+    assert!(
+        render_record(
+            &walk,
+            &findings,
+            &format!("{meta}\n```suggestion\nexample\n```\n")
+        )
+        .is_err()
+    );
+    findings[2]["do_not_file_publicly"] = json!(true);
+    let mut second = findings[2].clone();
+    second["line"] = json!(35);
+    second["do_not_file_publicly"] = json!(false);
+    second["title"] = json!("Separate private title");
+    findings.as_array_mut().unwrap().push(second);
+    let public = render_visibility(&walk, &findings, &meta, "false").unwrap();
+    let private = render_visibility(&walk, &findings, &meta, "true").unwrap();
+    for name in [
+        "Separate private title",
+        "The daily invitation limit has its own counter",
+    ] {
+        assert!(private.contains(name));
+        assert!(!public.contains(name));
+    }
+    for key in ["tldr", "description"] {
+        let mut copy = walk.clone();
+        copy[key] = json!("A separate **private** title is present.");
+        assert!(
+            render_visibility(&copy, &findings, &meta, "false").is_err(),
+            "{key}"
+        );
+    }
+    findings[0]["problem"] = json!("Separate private title");
+    assert!(render_visibility(&walk, &findings, &meta, "false").is_err());
 }
