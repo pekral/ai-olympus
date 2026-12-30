@@ -310,6 +310,54 @@ fn composer_lock_update_requires_a_full_history_range() {
 
 #[test]
 fn interactive_switch_reads_only_the_default_branch() {
+    // ai-team checks its profile. Olympus owns the remaining package documentation.
+    let root = super::common::root();
+    let paths = git(
+        &root,
+        &[
+            "ls-files",
+            "-z",
+            "--",
+            "*.md",
+            "*.mdc",
+            "*.inc",
+            "*.sh",
+            "*.json",
+            "*.yml",
+            "*.yaml",
+            "*.toml",
+            ":!docs/memory/**",
+            ":!tests/**",
+            ":!CHANGELOG.md",
+        ],
+    );
+    assert!(
+        paths
+            .split_terminator('\0')
+            .any(|p| p == "docs/installation.md")
+    );
+    for path in paths.split_terminator('\0') {
+        let text = fs::read_to_string(root.join(path)).unwrap();
+        let lower = text.to_ascii_lowercase();
+        if [
+            "brief's `## interactive testing`",
+            "`## interactive testing` of the brief",
+            "`## interactive testing` value",
+            "`## interactive testing` in the brief",
+            "`## interactive testing` is `off`",
+            "`## interactive testing: off`",
+            "`interactive testing: off`",
+            "names `## interactive testing`",
+        ]
+        .iter()
+        .any(|needle| lower.contains(needle))
+        {
+            assert!(
+                text.contains("Only the root session's own value counts"),
+                "{path}"
+            );
+        }
+    }
     let docs = fs::read_to_string(super::common::root().join("docs/installation.md")).unwrap();
     for phrase in [
         "**Interactive testing is on by default.**",
