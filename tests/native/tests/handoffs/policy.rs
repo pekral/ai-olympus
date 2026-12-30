@@ -579,6 +579,27 @@ fn copies_are_immutable_bound_to_hash_and_platform() {
     expect(copy(run, "../x", "leonardo"), 1);
     expect(copy(run, "gh-9", "../krang"), 1);
     expect(read(run, "gh-1", "leonardo", "not-a-hash"), 1);
+
+    let path = ".claude/agents/splinter.md";
+    git(dir, &["add", "-f", path]);
+    git(dir, &["commit", "-qm", "Track reviewed role"]);
+    git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let saved = String::from_utf8(success(copy(run, "gh-10", "splinter"))).unwrap();
+    let hash = digest("splinter role\n");
+    assert!(saved.starts_with(&format!("role=splinter sha256={hash} ")));
+    write(dir, path, "branch role\n");
+    git(dir, &["checkout", "-qb", "feature"]);
+    git(dir, &["commit", "-qam", "Change role"]);
+    assert_eq!(
+        success(read(run, "gh-10", "splinter", &hash)),
+        b"splinter role\n"
+    );
+    let rejected = copy(run, "gh-11", "splinter");
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr)
+            .contains("Blocked: helper agents forbidden — trusted role definition not available")
+    );
+    expect(rejected, 3);
 }
 #[test]
 fn role_trust_follows_the_default_branch_and_case_variants() {
