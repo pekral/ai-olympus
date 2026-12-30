@@ -38,11 +38,19 @@ fn render_visibility(
     record: &str,
     visibility: &str,
 ) -> Result<String, String> {
+    render_files(walk, findings, record, visibility, &data("files.json"))
+}
+fn render_files(
+    walk: &Value,
+    findings: &Value,
+    record: &str,
+    visibility: &str,
+    files: &Value,
+) -> Result<String, String> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    for name in ["files.json", "tree.json"] {
-        fs::copy(fixtures().join(name), path.join(name)).unwrap();
-    }
+    fs::write(path.join("files.json"), files.to_string()).unwrap();
+    fs::copy(fixtures().join("tree.json"), path.join("tree.json")).unwrap();
     fs::write(path.join("record.md"), record).unwrap();
     fs::write(path.join("walkthrough.json"), walk.to_string()).unwrap();
     fs::write(path.join("findings.json"), findings.to_string()).unwrap();
@@ -865,4 +873,67 @@ fn legacy_review_boundaries_apply_after_normalization() {
     }
     findings[0]["problem"] = json!("Separate private title");
     assert!(render_visibility(&walk, &findings, &meta, "false").is_err());
+}
+#[test]
+fn legacy_meta_and_risk_have_separate_encoding_rules() {
+    let (walk, mut findings) = inputs();
+    let record = golden("record.md");
+    let risk = "A new sign-in path";
+    let missing = record
+        .lines()
+        .filter(|l| !l.starts_with("**Merge risk:**"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(render_record(&walk, &findings, &missing).is_err());
+    let internal = "commands/_shared/internal-tool.sh";
+    assert!(render_record(&walk, &findings, &record.replace(risk, internal)).is_err());
+    let detail = format!("{record}\n{internal} --> --!> &lt; <!--\n");
+    let visible = render_record(
+        &walk,
+        &findings,
+        &detail.replace(risk, "A <tag> & a change"),
+    )
+    .unwrap();
+    assert!(visible.contains("A &lt;tag&gt; &amp; a change"));
+    assert!(!visible.contains(internal));
+    findings[0]["problem"] = json!("Inspect `<!-- note -->` here.");
+    findings[0]["path"] = json!("app/Example|<tag>.php");
+    let body = render(&walk, &findings).unwrap();
+    assert!(!body.contains("<tag>"));
+    assert!(!body.contains("<!-- note"));
+    assert!(body.contains("Example&#124;&#60;tag&#62;.php"));
+    assert_layout(&body);
+}
+#[test]
+fn legacy_locations_cover_removed_and_separated_lines() {
+    let (mut walk, mut findings) = inputs();
+    let path = "app/Review.php";
+    walk["areas"] = json!([{"files":[path],"layer":"Review","summary":"Update the review."}]);
+    let files = json!([{"filename":path,"patch":"@@ -1,2 +1,2 @@\n-removed\n+added\n context\n@@ -30,1 +30,2 @@\n context\n+added"}]);
+    for (i, line) in [1, 2, 31].into_iter().enumerate() {
+        findings[i]["path"] = json!(path);
+        findings[i]["line"] = json!(line);
+    }
+    findings[0]["side"] = json!("LEFT");
+    findings[1]["start_line"] = json!(1);
+    findings[2]["start_line"] = json!(2);
+    let body = render_files(&walk, &findings, &golden("record.md"), "true", &files).unwrap();
+    for line in [1, 2, 31] {
+        assert!(actionable(&body).contains(&format!("Review.php&#58;{line}</code>")));
+    }
+}
+#[test]
+fn legacy_test_only_changes_allow_test_rows() {
+    let (mut walk, _) = inputs();
+    let path = "tests/Feature/Workspace/InvitationTest.php";
+    walk["areas"] = json!([{"files":[path],"layer":"Tests","summary":"Exercise invitations."}]);
+    let mut files = json!([{"filename":path,"patch":"+fixture"}]);
+    for _ in 0..2 {
+        let body = render_files(&walk, &json!([]), &golden("record.md"), "true", &files).unwrap();
+        assert!(body.contains("InvitationTest.php"));
+        files
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"filename":"phpunit.xml","patch":"+config"}));
+    }
 }
