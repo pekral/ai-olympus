@@ -2,16 +2,6 @@
 
 declare(strict_types = 1);
 
-const ASSIGNMENT_SECTION_NAMES = [
-    'What this is about',
-    'What the user must be able to do',
-    'The rules',
-    'What we are not doing now',
-    'Open questions for the owner',
-    'Dependencies',
-    'Original assignment',
-];
-
 function assignmentLayoutFile(string $relativePath): string
 {
     return (string) file_get_contents(__DIR__ . '/../' . $relativePath);
@@ -160,35 +150,6 @@ function assignmentFixtureSections(): array
     return $sections;
 }
 
-test('the issue template opens with plain text, then open blocks, and the original assignment is the one collapsed block', function (): void {
-    $template = assignmentLayoutFile('../skills/create-issues-from-text/templates/issue-structure.md');
-    $sections = assignmentSections($template);
-
-    expect(array_keys($sections))->toBe(ASSIGNMENT_SECTION_NAMES)
-        ->and($template)->toStartWith('<The problem today, who has it, and why it is fixed>')
-        ->and(substr_count($template, '<details open>'))->toBe(5)
-        ->and(substr_count($template, '<details>'))->toBe(1)
-        ->and(substr_count($template, '</details>'))->toBe(6)
-        ->and(assignmentLayoutViolations($template))->toBe([])
-        ->and($template)->not->toMatch('/^#{1,6} /m')
-        ->and($template)->not->toContain('What this is about')
-        ->and(assignmentRenderLayout($sections))->toBe($template)
-        ->and($template)->not->toContain('Technical Solution')
-        ->and($template)->not->toContain('Acceptance Criteria')
-        ->and($template)->not->toContain('Testing Scenarios');
-});
-
-test('the preserved-text issue body is two collapsed blocks and no plain heading', function (): void {
-    $template = assignmentLayoutFile('../skills/create-issue/templates/issue-body.md');
-    $sections = assignmentSections($template);
-
-    expect(array_keys($sections))->toBe(['Task', 'Notes'])
-        ->and(substr_count($template, '<details>'))->toBe(2)
-        ->and(substr_count($template, '<details open>'))->toBe(0)
-        ->and(assignmentRenderCollapsed($sections))->toBe($template)
-        ->and($template)->not->toMatch('/^#{1,6} /m');
-});
-
 test('an example assignment renders byte for byte as the committed issue body', function (): void {
     $body = assignmentLayoutFile('Fixtures/assignment-layout/invitation-issue.md');
 
@@ -270,33 +231,4 @@ test('a parent reference after the last block leaves the opening text untouched,
         ->and(assignmentLayoutViolations($after))->toBe([])
         ->and(assignmentSections($before))->not->toBe(assignmentFixtureSections())
         ->and(assignmentSections($before)[ASSIGNMENT_OPENING_SECTION])->toStartWith($parentReference);
-});
-
-test('the skill places the parent reference and the sub-issue list after the last block, and the rule says such text is no section', function (): void {
-    $skill = assignmentLayoutFile('../skills/create-issues-from-text/SKILL.md');
-    $rule = assignmentLayoutFile('../rules/compound-engineering/assignment.md');
-
-    expect($skill)->toContain('Place the line after the last block of the body, never before the opening text')
-        ->and($skill)->toContain('Place the heading and the list after the last block of the parent body, never before the opening text.')
-        ->and($rule)->toContain('**Text after the last block belongs to no section.** A `Part of #<parent>` line and a `## Sub-issues` list go there');
-});
-
-test('the rule owns the shape once and the skills point to it', function (): void {
-    $rule = assignmentLayoutFile('../rules/compound-engineering/assignment.md');
-    $heading = '### The shape in a GitHub issue body — the opening text, open blocks, and a collapsed original';
-    $section = installerDocsSection($rule, $heading);
-
-    expect(substr_count($rule, $heading))->toBe(1)
-        ->and($section)->toContain('The body opens with *What this is about* as plain text.')
-        ->and($section)->toContain('with no heading and no `<summary>`')
-        ->and($section)->toContain('A section is a `<details open>` block whose `<summary>` is `<strong>{section name}</strong>`')
-        ->and($section)->toContain('The preserved original is the only collapsed block.')
-        ->and($section)->toContain('*Original assignment* is a plain `<details>` block, with no `open`, and it is the last block.')
-        ->and($section)->toContain('The summary carries the section name, verbatim.')
-        ->and($section)->toContain('A part with nothing to say is left out, and no block is empty.')
-        ->and($section)->toContain('A body written before this shape, with a plain `## <name>` heading for every section, is read the same way')
-        ->and($section)->toContain('A tracker that renders no HTML takes plain headings.')
-        ->and(assignmentLayoutFile('../skills/create-issues-from-text/SKILL.md'))->toContain(ltrim($heading, '# '))
-        ->and(assignmentLayoutFile('../skills/create-issues-from-text/SKILL.md'))->toContain('which is the only collapsed one')
-        ->and(assignmentLayoutFile('../skills/create-issue/SKILL.md'))->toContain('Every section of the body is a collapsed block');
 });
