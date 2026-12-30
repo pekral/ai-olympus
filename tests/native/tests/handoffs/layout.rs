@@ -156,6 +156,13 @@ fn legacy_publication_checks_markers_and_keeps_internal_fields_out_of_the_body()
 }
 #[test]
 fn discussed_claims_require_results_and_evidence_before_a_write() {
+    for path in [
+        "skills/code-review-github/templates/pr-comment-output.md",
+        "skills/code-review/templates/review-output.md",
+    ] {
+        let template = fs::read_to_string(root().join(path)).unwrap();
+        assert!(template.contains(r#"`~/.local/bin/ai-review-engine carry-forward answer … --after <time>` verified with `"github_allowed": true`"#), "{path}");
+    }
     let changelog = fs::read_to_string(root().join("CHANGELOG.md")).unwrap();
     assert!(changelog.contains("A published review carries a fourth header line, `Reviewed assignment fingerprint:`, whenever the script can compute its value."));
     assert!(!changelog.contains("Every published review now carries a fourth header line"));
