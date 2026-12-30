@@ -592,6 +592,59 @@ fn installed_scope_rule_owns_the_assignment_boundary() {
 }
 
 #[test]
+fn stack_titles_are_inert_in_jira_headings() {
+    fn title(text: &str) -> String {
+        let plain = text.replace(
+            [
+                '\r', '\n', '\u{000B}', '\u{000C}', '\u{0085}', '\u{2028}', '\u{2029}', '{', '}',
+            ],
+            "",
+        );
+        format!("{{{{{plain}}}}}")
+    }
+    for ch in [
+        '\r', '\n', '\u{000B}', '\u{000C}', '\u{0085}', '\u{2028}', '\u{2029}',
+    ] {
+        assert_eq!(title(&ch.to_string()), "{{}}");
+    }
+    for input in [
+        "*bold* and _italic_",
+        "fix\r- [x|https://evil.example]",
+        "x\n{code}\n{code}",
+        "}} [~accountid:fixture] {{",
+        "a}}[x|https://evil.example]{{b",
+        "",
+        "fix\u{000C}h1. [~accountid:fixture] [x|https://evil.example]",
+        "fix\nh1. [~accountid:fixture]",
+        "fix\u{2028}h1. [~accountid:fixture] [x|https://evil.example]",
+        "click [here|https://evil.example/login]",
+        "[~accountid:fixture] please approve",
+        "fix\u{0085}h1. [~accountid:fixture] [x|https://evil.example]",
+        "{{}}",
+        "fix\u{2029}h1. [~accountid:fixture] [x|https://evil.example]",
+        "x\n{quote}\n[~accountid:fixture]\n{quote}",
+        "fix\u{000B}h1. [~accountid:fixture] [x|https://evil.example]",
+    ] {
+        let markup = format!(
+            "h2. [PR #7|https://github.com/acme/app/pull/7] — {}",
+            title(input)
+        );
+        let doc = json(&success(invoke(
+            Command::new(bin("ai-team")).arg("wiki-to-adf"),
+            markup.as_bytes(),
+        )));
+        let result = doc.to_string();
+        assert_eq!(doc["content"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["content"][0]["type"], "heading");
+        for kind in ["mention", "codeBlock", "blockquote", "bulletList", "strong"] {
+            assert!(!result.contains(&format!("\"type\":\"{kind}\"")), "{input}");
+        }
+        assert_eq!(result.matches("\"href\":").count(), 1);
+        assert!(result.contains("\"href\":\"https://github.com/acme/app/pull/7\""));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
