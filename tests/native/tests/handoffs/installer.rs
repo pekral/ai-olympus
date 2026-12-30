@@ -722,6 +722,29 @@ fn installed_report_rule_points_to_the_team_registry_and_test() {
 }
 
 #[test]
+fn installed_simplification_audit_preserves_the_read_only_brief() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for (skills, commands) in [
+        (".claude/skills", ".claude/command-support"),
+        (".agents/skills", ".codex/commands"),
+    ] {
+        let base = dir.join(skills).join("simplification-audit");
+        let brief = fs::read_to_string(base.join("references/worker-brief.md")).unwrap();
+        assert!(brief.lines().any(|line|line.starts_with('>')&&line.contains("This inspection is read-only.")));
+        let template = fs::read_to_string(base.join("templates/audit-report.md")).unwrap();
+        assert!(template.contains("- **Working tree at start:**"));
+        let command = fs::read_to_string(
+            dir.join(commands)
+                .join("_shared/orchestration/simplification-audit.inc"),
+        )
+        .unwrap();
+        assert!(command.contains("Hand every worker the quoted brief block in `@skills/simplification-audit/references/worker-brief.md` verbatim"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
