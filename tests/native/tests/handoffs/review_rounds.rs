@@ -195,6 +195,34 @@ fn late_report_reopens_the_last_round_once_without_claiming_unproven_evidence() 
 }
 
 #[test]
+fn second_round_records_a_new_non_security_moderate() {
+    let review = Review::new(Some(4), false);
+    assert_eq!(review.record(&report('1', true))["verdict"], "continue");
+    fs::write(
+        review.0.path().join("changes"),
+        "src/example.rs\nsrc/second.rs\n",
+    )
+    .unwrap();
+    let moderate = report('2', true)
+        .replace("Critical 1 · Moderate 0", "Critical 0 · Moderate 1")
+        .replace("🔴 Critical 1.", "🟡 Moderate 1.")
+        .replace("src/example.rs:42", "src/second.rs:55")
+        .replace("Duplicate update", "Missed update");
+    let result = review.record(&moderate);
+    assert_eq!(result["verdict"], "continue", "{result}");
+    assert_eq!(result["counts"]["remaining_blocking"], 1, "{result}");
+    let state = review.state();
+    let rows = state["findings"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let row = rows
+        .iter()
+        .find(|row| row["description"] == "Missed update")
+        .unwrap_or_else(|| panic!("{state}"));
+    assert_eq!(row["security"], false);
+    assert_eq!(row["severity"], "medium");
+}
+
+#[test]
 fn late_findings_follow_the_cap_and_stop_after_two_security_rounds() {
     let review = Review::new(None, false);
     for (rev, verdict) in [
