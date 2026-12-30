@@ -963,3 +963,9 @@ fn marketplace_installation_documents_composer_only_rules() {
         assert!(section.contains(text), "{text}");
     }
 }
+
+#[test]
+fn casey_in_ci_and_the_database_report_guide() {
+    assert!(read(".github/workflows/pr.yml").contains("for agent in krang donatello leonardo splinter bebop rocksteady baxter raphael michelangelo april casey shredder; do"));
+    assert!(!read("docs/agents.md").contains("## MySQL report"));
+}
