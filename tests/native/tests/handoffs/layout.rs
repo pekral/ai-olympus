@@ -243,6 +243,28 @@ fn security_known_points_show_only_the_link_and_reject_unverified_fixes() {
 }
 
 #[test]
+fn legacy_meta_is_escaped_once_and_matches_the_native_reader() {
+    let meta = |mode: &str, data: &[u8]| {
+        invoke(
+            Command::new(bin("ai-review-engine")).args(["review-meta", mode]),
+            data,
+        )
+    };
+    let text = b"Example & &lt; --> <tag>\n";
+    let encoded = success(meta("wrap", text));
+    assert_eq!(
+        encoded,
+        b"<!-- cr-review-meta\nExample &amp; &amp;lt; --&gt; &lt;tag&gt;\n-->\n"
+    );
+    assert_eq!(success(meta("review", &encoded)), text);
+    assert!(!meta("review", &encoded.repeat(2)).status.success());
+    let (walk, findings) = inputs();
+    let mut record = golden("record.md");
+    record.push_str("\nExample & &lt; --> <tag>\n");
+    let visible = render_record(&walk, &findings, &record).unwrap();
+    assert_eq!(visible, golden("expected-body.md"));
+}
+#[test]
 fn legacy_review_matches_the_entire_golden_and_hides_internal_fields() {
     let (walk, findings) = inputs();
     let body = render(&walk, &findings).unwrap();

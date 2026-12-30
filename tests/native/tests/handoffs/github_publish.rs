@@ -509,6 +509,105 @@ fn readiness_cleanup_protects_final_comments_and_overflow() {
 }
 
 #[test]
+fn legacy_thread_replies_prevent_resolution_across_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let tools = dir.join(".local/bin");
+    fs::create_dir_all(&tools).unwrap();
+    fs::copy(bin("ai-agent-policy"), tools.join("ai-agent-policy")).unwrap();
+    symlink("/bin/date", tools.join("date")).unwrap();
+    fs::write(
+        dir.join("gh.rs"),
+        r#"
+use std::{env,fs};
+fn main(){
+let args=env::args().skip(1).collect::<Vec<_>>();
+assert_eq!(args[..3],["api","--hostname","github.com"]);
+if args[3]=="user"{println!("bot");return;}
+assert_eq!(args[3],"graphql");
+let name=if args[5].starts_with("query=mutation"){
+assert!(args.iter().any(|arg|arg=="threadId=answerable"));
+fs::write("mutation","answerable").unwrap();
+"result"
+}else if args.iter().any(|arg|arg=="cursor=next"){
+assert!(args.iter().any(|arg|arg=="threadId=answered"));
+"more"
+}else{
+assert!(args.iter().any(|arg|arg=="number=42"));
+"threads"
+};
+println!("{}",fs::read_to_string(name).unwrap());
+}"#,
+    )
+    .unwrap();
+    success(
+        Command::new("rustc")
+            .arg(dir.join("gh.rs"))
+            .arg("-o")
+            .arg(tools.join("gh"))
+            .output()
+            .unwrap(),
+    );
+    let id = "r-1234567890abcdef";
+    let first = json!({"author":{"login":"bot"},"body":format!("<!-- cr-inline:actor=bot -->\n<!-- cr-inline:finding={id} -->")});
+    let thread = |name: &str, next: bool| json!({"id":name,"isResolved":false,"comments":{"nodes":[first],"pageInfo":{"hasNextPage":next,"endCursor":"next"}}});
+    let mut forged = thread("foreign", false);
+    forged["comments"]["nodes"][0]["author"]["login"] = json!("another");
+    let mut responded = thread("responded", false);
+    responded["comments"]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"author":{"login":"other"},"body":"Please wait"}));
+    let rows = json!([
+        thread("answerable", false),
+        thread("answered", true),
+        responded,
+        forged
+    ]);
+    fs::write(dir.join("threads"),json!({"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":rows,"pageInfo":{"hasNextPage":false}}}}}}).to_string()).unwrap();
+    fs::write(
+        dir.join("result"),
+        json!({"data":{"resolveReviewThread":{"thread":{"isResolved":true}}}}).to_string(),
+    )
+    .unwrap();
+    let run = || {
+        Command::new(bin("ai-team"))
+            .env_clear()
+            .current_dir(dir)
+            .env("HOME", dir)
+            .env("PATH", &tools)
+            .env("AUDIT_TRAIL_ROLE", "april")
+            .env("AUDIT_TRAIL_FILE", dir.join("ledger.audit"))
+            .args(["review-resolve", PR, "--fixed", id])
+            .output()
+            .unwrap()
+    };
+    fs::write(dir.join("more"), r#"{"errors":[{"message":"partial"}]}"#).unwrap();
+    assert_eq!(run().status.code(), Some(3));
+    assert!(!dir.join("mutation").exists());
+    assert!(!dir.join("ledger.audit").exists());
+    let reply = json!({"author":{"login":"bot"},"body":"Please wait"});
+    fs::write(
+        dir.join("more"),
+        json!({"data":{"node":{"comments":{"nodes":[reply],"pageInfo":{"hasNextPage":false}}}}})
+            .to_string(),
+    )
+    .unwrap();
+    let output = json(&success(run()));
+    assert_eq!(
+        output["resolved"],
+        json!([{"finding_id":id,"thread_id":"answerable"}])
+    );
+    assert_eq!(
+        output["has_reply"],
+        json!([{"finding_id":id,"thread_id":"answered"},{"finding_id":id,"thread_id":"responded"}])
+    );
+    let ledger = fs::read_to_string(dir.join("ledger.audit")).unwrap();
+    assert_eq!(ledger.lines().count(), 1);
+    assert!(ledger.contains(id));
+}
+
+#[test]
 fn github_rechecks_replies_immediately_before_deletion() {
     let publisher = Publisher::new();
     let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/delete.json")).unwrap();
