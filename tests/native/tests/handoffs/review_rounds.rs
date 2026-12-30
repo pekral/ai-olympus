@@ -93,13 +93,19 @@ impl Review {
         self.run_at(STATE, action, args, input)
     }
     fn run_at(&self, path: &str, action: &str, args: &[&str], input: &str) -> std::process::Output {
-        invoke(
-            Command::new(bin("ai-review-engine"))
-                .current_dir(self.0.path())
-                .args(["review-state", action, "--state", path])
-                .args(args),
-            input.as_bytes(),
-        )
+        use std::io::{Seek, Write};
+
+        // Invalid flags and state can be rejected before the engine reads stdin.
+        let mut stdin = tempfile::tempfile().unwrap();
+        stdin.write_all(input.as_bytes()).unwrap();
+        stdin.rewind().unwrap();
+        Command::new(bin("ai-review-engine"))
+            .current_dir(self.0.path())
+            .args(["review-state", action, "--state", path])
+            .args(args)
+            .stdin(stdin)
+            .output()
+            .unwrap()
     }
     fn ok(&self, action: &str, args: &[&str], input: &str) -> Value {
         json(&success(self.run(action, args, input)))
