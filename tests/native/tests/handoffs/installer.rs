@@ -670,6 +670,29 @@ fn installed_settle_step_resolves_the_output_guide_and_the_owner() {
 }
 
 #[test]
+fn installed_report_rule_points_to_the_team_registry_and_test() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for client in [".claude", ".codex", ".cursor", ".agents"] {
+        let ext = if client == ".cursor" { "mdc" } else { "md" };
+        let text = fs::read_to_string(
+            dir.join(client)
+                .join(format!("rules/reports/general.{ext}")),
+        )
+        .unwrap();
+        assert!(
+            text.contains(
+                "`tests/fixtures/tracker-output-publishers.json` in `agentic-vibes/ai-team`"
+            ),
+            "{client}"
+        );
+        assert!(text.contains("`tests/tracker_templates.rs` fails"));
+        assert!(!text.contains("TrackerOutputTemplateTest.php"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
