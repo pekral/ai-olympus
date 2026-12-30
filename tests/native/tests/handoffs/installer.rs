@@ -462,6 +462,7 @@ fn installed_reviewer_exclusions_cover_the_entire_role() {
             include("review-lenses-tests"),
         ]
         .join("\n");
+        assert!(!reviewer.contains("never to pass `--create`"), "{client}");
         assert_eq!(
             reviewer
                 .matches("Which skills the review deliberately does **not** run as a lens")
