@@ -245,6 +245,38 @@ fn planner_guide() {
 }
 
 #[test]
+fn splinter_history_and_assets() {
+    let text = read("docs/agents.md");
+    for phrase in [
+        "**The identifier `splinter` is reused.**",
+        "From this release `splinter` is the independent security agent",
+        "dated before 2026-11-09 in a pull request, brief, or memory entry still means `krang`",
+        "The installer never removes the new `splinter` definition",
+        "### <a href=\"../assets/agents/splinter.png\">",
+    ] {
+        assert!(text.contains(phrase), "{phrase}");
+    }
+    let manifest: serde_json::Value =
+        serde_json::from_str(&read("assets/agents/manifest.json")).unwrap();
+    assert!(
+        manifest["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["id"] == "splinter")
+    );
+    let prompts: serde_json::Value =
+        serde_json::from_str(&read("assets/agents/prompts.json")).unwrap();
+    assert!(prompts["prompts"].get("splinter").is_some());
+    for file in [
+        "assets/agents/splinter.png",
+        "assets/agents/thumbnails/splinter.png",
+    ] {
+        assert!(project_root().join(file).is_file());
+    }
+}
+
+#[test]
 fn active_package_documents_reference_markdown_rules_outside_cursor() {
     assert!(
         !project_root()
