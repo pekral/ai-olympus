@@ -885,6 +885,31 @@ println!("{}",std::env::var("SEARCH_RESULT").unwrap());
 }
 
 #[test]
+fn installed_roadmap_keeps_confirmation_and_references() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &[]);
+    for client in [".claude", ".agents"] {
+        let path = dir.join(client).join("skills/github-release-roadmap");
+        let text = fs::read_to_string(path.join("SKILL.md")).unwrap();
+        assert!(text.contains(
+            "**Apply** — mutate GitHub only after the user explicitly confirms *that exact plan*."
+        ));
+        for name in ["github-cli-workflow.md", "release-policy.md"] {
+            assert!(text.contains(&format!("](references/{name})")));
+            assert!(path.join("references").join(name).is_file());
+        }
+    }
+    for client in [".claude", ".codex"] {
+        let path = dir
+            .join(client)
+            .join("rules/compound-engineering/orchestration.md");
+        let inventory = fs::read_to_string(path).unwrap();
+        assert!(inventory.contains("while planning a release roadmap | L2 |"));
+    }
+}
+
+#[test]
 fn installer_keeps_the_queue_selector_runnable() {
     let tmp = project();
     let dir = tmp.path();
