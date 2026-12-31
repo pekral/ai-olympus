@@ -10,7 +10,7 @@ Thank you for your interest in improving this project. This guide covers how to 
 
 ## Migration checks
 
-Run `make rust-fmt` before pushing. Use `make rust-check` for rustfmt, Clippy and the component installer tests. Run `composer shellcheck` and `composer shell-self-tests` to exercise the remaining scripts. Set `SHELL_SELF_TESTS_SHARD=1/3` through `3/3` to reproduce a single CI shard. The runner uses `scripts/shell-self-test-durations.txt` to balance work.
+Run `make rust-fmt` before pushing. Use `make rust-check` for rustfmt, Clippy and the component installer tests. Run `make test` for the installed integration suite. `composer shellcheck` lints tracked shell files. `composer shell-self-tests` verifies exit codes and redacted output from the Rust policy tool through a shell. Set `SHELL_SELF_TESTS_SHARD=1/3` through `3/3` to reproduce a single CI shard.
 
 GitHub Actions verifies Rust and Krang handoffs, the installation guide against the restored rules, ShellCheck, all three shell shards, skill and instruction checks, and context tools. The installer matrix exercises Composer distribution installation and updates on PHP 8.2 through 8.6. Use `composer test:network-proxy` to exercise the installed Rust proxy against the queue fixture. PHP source checks do not gate migration PRs.
 
@@ -81,7 +81,7 @@ Keep only host integration, project tests and helpers awaiting Rust migration in
 
 ## Krang component tests
 
-Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before running the shell tests. Existing executables in that directory must be trusted. The integration test needs Git, Node and jq. It uses a temporary repository and private metrics store.
+Use a trusted checkout. Install the pinned 0.1.0 CLIs in `~/.local/bin` before running the integration tests. Existing executables in that directory must be trusted. The integration test needs Git, Node and jq. It uses a temporary repository and private metrics store.
 
 ```bash
 ~/.local/bin/ai-team install
