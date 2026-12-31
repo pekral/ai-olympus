@@ -369,18 +369,14 @@ fn shell_checks_propagate_failure_and_each_shard_runs_the_tracked_owner() {
         .unwrap()
         .as_str()
         .unwrap();
-    assert!(run.contains("~/.local/bin/ai-team self-tests "));
-    assert!(run.contains("--durations scripts/shell-self-test-durations.txt"));
-    assert!(!run.contains(" skills/_shared/scan-attachments.sh"));
+    assert_eq!(
+        run,
+        "cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs -- public_file_shell_contract --exact"
+    );
+    assert!(check.contains("shellcheck -s sh -"));
     assert!(
         read("tests/Installer/planning.rs")
             .contains("github_repository_access_is_verified_before_writes")
-    );
-    assert_eq!(
-        run.split_whitespace()
-            .filter(|arg| *arg == "skills/laravel-public-files-audit/scripts/public-files-scan.sh")
-            .count(),
-        1
     );
     assert!(job(&workflow, "shell-tests").contains(&format!("run: {run}")));
     assert!(job(&workflow, "shell-result").contains("test \"$RESULT\" = success"));
@@ -390,40 +386,20 @@ fn shell_checks_propagate_failure_and_each_shard_runs_the_tracked_owner() {
 }
 
 #[test]
-fn long_composer_commands_disable_timeouts_and_keep_worker_flags() {
+fn composer_runs_the_native_suite_without_php_test_runners() {
     let package = json(read("composer.json").as_bytes());
     let scripts = &package["scripts"];
-    for script in [
-        "coverage",
-        "shell-self-tests",
-        "test:coverage",
-        "test-redundancy",
-        "test-redundancy:check",
-        "test-redundancy:map",
-        "test-redundancy:verify",
-    ] {
-        assert_eq!(
-            scripts[script][0], "Composer\\Config::disableProcessTimeout",
-            "{script}"
-        );
+    for name in ["shell-self-tests", "test"] {
+        assert_eq!(scripts[name][0], "Composer\\Config::disableProcessTimeout");
     }
-    for script in ["coverage", "test:coverage"] {
-        let line = scripts[script]
+    assert_eq!(scripts["test"][1], "make test");
+    assert!(!scripts.to_string().contains("vendor/bin/pest"));
+    assert!(
+        scripts["check"]
             .as_array()
             .unwrap()
-            .last()
-            .unwrap()
-            .as_str()
-            .unwrap();
-        for flag in [
-            "vendor/bin/pest --parallel",
-            r#"--passthru-php="-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off""#,
-            "--coverage tests",
-            "--min=100",
-        ] {
-            assert!(line.contains(flag), "{script} {flag}");
-        }
-    }
+            .contains(&json!("@test"))
+    );
 }
 
 #[test]

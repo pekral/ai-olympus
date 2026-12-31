@@ -42,31 +42,11 @@
   "require-dev": {
     "composer/composer": "^2.11.4",
     "ergebnis/composer-normalize": "^2.59.0",
-    "laravel/pint": "^1.33.0",
-    "pekral/phpcs-rules": "dev-master",
-    "pekral/phpstan-rules": "dev-master",
-    "pekral/rector-rules": "^0.7",
-    "pekral/test-redundancy": "^0.2.6",
-    "pestphp/pest": "^5.5.0",
-    "pestphp/pest-plugin": "^5.0",
-    "pestphp/pest-plugin-type-coverage": "^5.1.2",
-    "phpstan/extension-installer": "^1.4.4",
-    "phpstan/phpstan": "~2.3.7",
-    "phpstan/phpstan-deprecation-rules": "^2.0.6",
-    "phpstan/phpstan-mockery": "^2.0.1",
-    "phpstan/phpstan-phpunit": "^2.1.7",
-    "rector/rector": "^2.9.2",
-    "roave/security-advisories": "dev-latest",
-    "squizlabs/php_codesniffer": "^4.0.4"
+    "roave/security-advisories": "dev-latest"
   },
   "autoload": {
     "psr-4": {
       "Pekral\\AiOlympus\\": "src/"
-    }
-  },
-  "autoload-dev": {
-    "psr-4": {
-      "Tests\\": "tests/"
     }
   },
   "archive": {
@@ -94,11 +74,8 @@
   },
   "config": {
     "allow-plugins": {
-      "dealerdirect/phpcodesniffer-composer-installer": true,
       "ergebnis/composer-normalize": true,
-      "pekral/ai-olympus": true,
-      "pestphp/pest-plugin": true,
-      "phpstan/extension-installer": true
+      "pekral/ai-olympus": true
     }
   },
   "extra": {
@@ -123,10 +100,6 @@
     "class": "Pekral\\AiOlympus\\ComposerPlugin"
   },
   "scripts": {
-    "analyse": [
-      "echo \"🔍 Running PHPStan static analysis...\"",
-      "vendor/bin/phpstan analyse --memory-limit=2G"
-    ],
     "build": [
       "@composer olympus -- install --force --prune",
       "@fix",
@@ -137,15 +110,11 @@
       "@skill-check",
       "@instruction-check",
       "@composer-normalize-check",
-      "@phpcs-check",
-      "@pint-check",
-      "@rector-check",
-      "@analyse",
       "@security-audit",
       "@shell-self-tests",
       "@test:network-proxy",
       "@shellcheck",
-      "@test:coverage"
+      "@test"
     ],
     "composer-normalize-check": [
       "echo \"📝 Checking Composer normalize...\"",
@@ -155,18 +124,9 @@
       "echo \"📝 Running Composer normalize fix...\"",
       "composer normalize || true"
     ],
-    "coverage": [
-      "Composer\\Config::disableProcessTimeout",
-      "echo \"📊 Running code coverage analysis...\"",
-      "php -d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off vendor/bin/pest --parallel --passthru-php=\"-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off\" --coverage tests --min=100"
-    ],
     "fix": [
-      "echo \"🔧 Running all fixes...\"",
       "@composer-normalize-fix",
-      "@rector-fix",
-      "@pint-fix",
-      "@phpcs-fix",
-      "echo \"✅ All fixes completed!\""
+      "make rust-fmt"
     ],
     "instruction-check": [
       "~/.local/bin/ai-team project-tools ai-instruction-checker --ensure",
@@ -174,68 +134,26 @@
       "./.tools/ai-instruction-checker check . --config instruction-checker.toml --fail-on warning --format github"
     ],
     "olympus": "Pekral\\AiOlympus\\OlympusCommand",
-    "phpcs-check": [
-      "echo \"✅ Running PHP CodeSniffer check...\"",
-      "vendor/bin/phpcs --standard=ruleset.xml --parallel=4 src/ tests/"
-    ],
-    "phpcs-fix": [
-      "echo \"🔧 Running PHP CodeSniffer fix...\"",
-      "vendor/bin/phpcbf --standard=ruleset.xml --parallel=4 src/ tests/ || true"
-    ],
-    "pint-check": [
-      "echo \"🎨 Running Laravel Pint check...\"",
-      "vendor/bin/pint src/ tests/ --test"
-    ],
-    "pint-fix": [
-      "echo \"🎨 Running Laravel Pint fixes...\"",
-      "vendor/bin/pint src/ tests/"
-    ],
-    "rector-check": [
-      "echo \"🔄 Running Rector check (dry-run)...\"",
-      "vendor/bin/rector process --dry-run"
-    ],
-    "rector-fix": [
-      "echo \"🔄 Running Rector fixes...\"",
-      "vendor/bin/rector process"
-    ],
     "security-audit": [
       "echo \"🔒 Running Composer security audit...\"",
       "composer audit --format=summary"
     ],
     "shell-self-tests": [
       "Composer\\Config::disableProcessTimeout",
-      "echo '🧪 Running shell script self-tests...'",
-      "~/.local/bin/ai-team self-tests --durations scripts/shell-self-test-durations.txt skills/laravel-public-files-audit/scripts/public-files-scan.sh"
+      "cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs -- public_file_shell_contract --exact"
     ],
     "shellcheck": [
       "echo \"🐚 Running ShellCheck...\"",
-      "if ! command -v shellcheck > /dev/null 2>&1; then echo '⏭️  shellcheck is not installed locally — skipped here; the CI step enforces it.'; exit 0; fi; git ls-files -z '*.sh' | xargs -0 -P 4 -n 8 shellcheck -x -P SCRIPTDIR"
+      "if ! command -v shellcheck > /dev/null 2>&1; then echo '⏭️  shellcheck is not installed locally — skipped here; the CI step enforces it.'; exit 0; fi; git ls-files -z '*.sh' | xargs -0 -r -P 4 -n 8 shellcheck -x -P SCRIPTDIR"
     ],
     "skill-check": [
       "~/.local/bin/ai-team project-tools skill-checker --ensure",
       "test \"$(./.tools/skill-checker --version)\" = \"skill-checker 0.1.0\" || { echo \"Run ~/.local/bin/ai-team project-tools skill-checker --replace to upgrade Skill Checker.\" >&2; exit 1; }",
       "./.tools/skill-checker check --config skill-checker.yaml --fail-on warning --format github skills/"
     ],
-    "test-redundancy": [
+    "test": [
       "Composer\\Config::disableProcessTimeout",
-      "vendor/bin/test-redundancy"
-    ],
-    "test-redundancy:check": [
-      "Composer\\Config::disableProcessTimeout",
-      "~/.local/bin/ai-test-checks composer"
-    ],
-    "test-redundancy:map": [
-      "Composer\\Config::disableProcessTimeout",
-      "vendor/bin/test-redundancy map"
-    ],
-    "test-redundancy:verify": [
-      "Composer\\Config::disableProcessTimeout",
-      "vendor/bin/test-redundancy verify"
-    ],
-    "test:coverage": [
-      "Composer\\Config::disableProcessTimeout",
-      "echo \"📊 Running coverage tests with PCOV...\"",
-      "php -d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off vendor/bin/pest --parallel --passthru-php=\"-d pcov.enabled=1 -d pcov.directory=src -d pcov.exclude=~tests~ -d xdebug.mode=off\" --compact --colors=never --coverage tests --min=100"
+      "make test"
     ],
     "test:network-proxy": [
       "cargo run --locked --manifest-path scripts/components/Cargo.toml --example sync_queue"

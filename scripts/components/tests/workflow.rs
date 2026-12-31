@@ -54,15 +54,11 @@ fn shell_summary_requires_every_shard() {
     let tests = job("shell-tests");
     assert!(tests.contains("shard: ['1/3', '2/3', '3/3']"));
     assert!(tests.contains("SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}"));
-    let run = "ai-team self-tests --durations scripts/shell-self-test-durations.txt skills/laravel-public-files-audit/scripts/public-files-scan.sh";
+    let run = "cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs -- public_file_shell_contract --exact";
     assert!(tests.contains(run));
     assert!(include_str!("../../../composer.json").contains(run));
     assert!(!tests.contains("setup-php"));
-    let jobs = include_str!("../../shell-self-test-durations.txt")
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
-        .count();
-    assert_eq!(jobs, 3);
+    assert!(job("shellcheck").contains("shellcheck -s sh -"));
     assert!(!tests.contains("matrix.php"));
     let summary = job("shell-result");
     for requirement in [
