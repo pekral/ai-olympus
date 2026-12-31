@@ -275,8 +275,14 @@ fn visible_review_text_checks_command_names_against_project_paths() {
     fs::create_dir(&dir.0).unwrap();
     let text = dir.0.join("text");
     let paths = dir.0.join("paths");
-    fs::write(&text, "Run public-files-scan&#46;sh").unwrap();
-    for (files, expected) in [("", 3), ("bin/public-files-scan.sh\n", 0)] {
+    let skills = dir.0.join("skills");
+    let commands = dir.0.join("commands");
+    fs::create_dir_all(skills.join("demo/scripts")).unwrap();
+    fs::create_dir_all(commands.join("_shared")).unwrap();
+    fs::create_dir_all(skills.join("_shared")).unwrap();
+    fs::write(skills.join("demo/scripts/example-helper.sh"), "").unwrap();
+    fs::write(&text, "Run example-helper&#46;sh").unwrap();
+    for (files, expected) in [("", 3), ("bin/example-helper.sh\n", 0)] {
         fs::write(&paths, files).unwrap();
         let out = Command::new(
             std::env::home_dir()
@@ -286,9 +292,9 @@ fn visible_review_text_checks_command_names_against_project_paths() {
         .args([
             "visible-text",
             "--skills-root",
-            "skills",
+            skills.to_str().unwrap(),
             "--commands-root",
-            "commands",
+            commands.to_str().unwrap(),
             "--text",
         ])
         .arg(&text)
@@ -300,7 +306,7 @@ fn visible_review_text_checks_command_names_against_project_paths() {
         assert_eq!(
             String::from_utf8(out.stdout)
                 .unwrap()
-                .contains("public-files-scan.sh"),
+                .contains("example-helper.sh"),
             expected == 3
         );
     }
@@ -1683,31 +1689,6 @@ fn verification_report_uses_installed_layout_and_public_fields_only() {
     assert_eq!(
         fs::read_to_string(dir.0.join("verification.md")).unwrap(),
         md
-    );
-}
-
-#[test]
-fn split_test_scripts_select_only_known_parts_before_setup() {
-    let script = "skills/laravel-public-files-audit/scripts/public-files-scan.sh";
-    let first = "paths";
-    let list = Command::new("bash")
-        .args([script, "--self-test-parts"])
-        .output()
-        .unwrap();
-    assert!(list.status.success(), "{script}");
-    let names = String::from_utf8(list.stdout).unwrap();
-    assert_eq!(names.lines().next(), Some(first), "{script}");
-    assert!(names.lines().count() > 1);
-    let invalid = Command::new("bash")
-        .args([script, "--self-test", "unknown-example"])
-        .output()
-        .unwrap();
-    assert_eq!(invalid.status.code(), Some(2), "{script}");
-    assert!(invalid.stdout.is_empty());
-    assert!(
-        String::from_utf8(invalid.stderr)
-            .unwrap()
-            .contains("unknown self-test part 'unknown-example'")
     );
 }
 
@@ -6670,12 +6651,11 @@ fn public_file_scan_uses_the_installed_classifier_in_an_isolated_process() {
     let policy = std::env::home_dir()
         .unwrap()
         .join(".local/bin/ai-agent-policy");
-    let result = Command::new("bash")
+    let result = Command::new(policy)
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("OLYMPUS_HISTORY_POLICY", policy)
         .args([
-            "skills/laravel-public-files-audit/scripts/public-files-scan.sh",
+            "public-files",
             "static",
             "--root",
         ])
@@ -6861,4 +6841,40 @@ fn native_publisher_requires_a_current_revision_and_reconciles_ambiguous_writes(
     assert!(saved.contains("The invitation expiry has no test"));
     assert!(!saved.contains("<!-- cr-"));
     assert!(!dir.join("unexpected").exists());
+}
+
+#[test]
+fn pest_assertions_report_lines_without_disclosing_input() {
+    let check = |source: &str| {
+        let mut child = Command::new(
+            std::env::home_dir()
+                .unwrap()
+                .join(".local/bin/ai-test-checks"),
+        )
+        .arg("pest-assertions")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(source.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let valid = check("test('value', fn()=>expect(read())->toBe(1));");
+    assert!(valid.status.success());
+    assert!(valid.stdout.is_empty() && valid.stderr.is_empty());
+    let invalid = check(
+        "it('value', fn()=>expect('private-example')->toBe('x'));\nit('value', fn()=>work());",
+    );
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    let diagnostic = String::from_utf8(invalid.stderr).unwrap();
+    assert!(diagnostic.contains("1: literal assertion"));
+    assert!(diagnostic.contains("2: missing assertion"));
+    assert!(!diagnostic.contains("private-example"));
 }
