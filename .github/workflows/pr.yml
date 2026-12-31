@@ -46,6 +46,7 @@ jobs:
         run: |
           shellcheck --version
           composer shellcheck
+          jq -er '.scripts["shell-self-tests"][-1]' composer.json | shellcheck -s sh -
 
   shell-tests:
     name: Shell self-tests (${{ matrix.shard }})
@@ -65,7 +66,7 @@ jobs:
       - name: Run the shard
         env:
           SHELL_SELF_TESTS_SHARD: ${{ matrix.shard }}
-        run: ~/.local/bin/ai-team self-tests --durations scripts/shell-self-test-durations.txt skills/laravel-public-files-audit/scripts/public-files-scan.sh
+        run: cargo test --locked --manifest-path tests/native/Cargo.toml --test handoffs -- public_file_shell_contract --exact
 
   shell-result:
     name: Shell self-tests

@@ -42,7 +42,7 @@ suppress:
   - id: REF_DEPTH
     path: skills/_shared/templates/follow-up-issue.md
     line: 0
-    fingerprint: 89202ecd448143ce1b5b4d3bffb3d7749633de635c7f575a59abf2460e23ac0d
+    fingerprint: ea8ec2c7b886f1b692ed02ad37c7cb61c68183452ed4a22b3e9327a886ad2bb4
     reason: "The orchestration rules select this template only after a pre-existing issue has been verified and deferred."
   - id: REF_DEPTH
     path: skills/cleanup-local-branches/SKILL.md
@@ -64,31 +64,6 @@ suppress:
     line: 0
     fingerprint: 2405d7963fa787c21e60c67fff0b80b25ad488d374cf7044ac8b1fc723b27c6d
     reason: "Writing and orchestration rules link to the backlog sweep. Only closing a triage item needs its evidence template."
-  - id: SEC_RISKY_COMMAND
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 1740
-    fingerprint: ebacc09f14e9a5c0674d6e52b169f09a1c2b1bc18ddc18c2aefcc0ee8ca4497f
-    reason: "The scan assigns SCRATCH from mktemp and aborts on allocation failure before installing cleanup."
-  - id: SEC_RISKY_COMMAND
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2233
-    fingerprint: c1a0a5a761baa8b9cc3adc052becb9dfc1f74227b4c30faab8b18a064823ee2e
-    reason: "The public-files self-test replaces dist/public with a parent symlink inside a fixture below ST_TMP."
-  - id: SEC_RISKY_COMMAND
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2246
-    fingerprint: f22b1bb83b3e3db7bf16f2d7363a8aa744e7cea24fea6fa855ab457a53d135fa
-    reason: "The public-files self-test replaces media with a parent symlink inside a fixture below ST_TMP."
-  - id: SEC_RISKY_COMMAND
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2467
-    fingerprint: 1fb939d54382720eb76c04da1497520558fea3742c548adca07140c4829ca967
-    reason: "The public-files self-test replaces media with a project-root symlink inside a fixture below ST_TMP."
-  - id: SEC_RISKY_COMMAND
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 2581
-    fingerprint: da8be0027982a7e5657979a3df672248e6eb2cfdaf387334ed1beecd560b5daa
-    reason: "The public-files self-test replaces storage with a gitlink inside a fixture below ST_TMP."
   - id: REF_DEPTH
     path: skills/merge-github-pr/references/low-risk-observation.md
     line: 0
@@ -494,8 +469,3 @@ suppress:
     line: 91
     fingerprint: 0d2a95bd00dc9770bd145396f4304ac16c221d1df678def6d94aa4f6728363b9
     reason: "Named as a forbidden pattern."
-  - id: SEC_TEMP_CLEANUP
-    path: skills/laravel-public-files-audit/scripts/public-files-scan.sh
-    line: 4103
-    fingerprint: fda9f0f2aefcb8b1f14701c2548832e18bb4bebf84df2c2473156a36df3dd995
-    reason: "Removes only its own mktemp -d directory."

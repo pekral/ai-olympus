@@ -5,7 +5,7 @@ rules = "rules"
 skill_catalog = "skills"
 exclude = [".codex", ".claude", ".agents", ".cursor", ".tools", "build", "coverage", "tests", "docs/memory"]
 
-# Consumer paths from tests/Pest.php and the mobile scope in RuleFrontmatterScopingTest.php.
+# Example consumer paths for frontmatter scope checks.
 filter_examples = [
     "app/Http/Controllers/OrderController.php",
     "app/Filament/Resources/OrderResource.php",
@@ -24,7 +24,7 @@ filter_examples = [
 "@skills" = "skills"
 "@rules" = "rules"
 
-# Expected project models from tests/Installer/CodexSupportTest.php.
+# Expected project models for the Codex adapter.
 [codex_models]
 april = "gpt-6-luna"
 baxter = "gpt-6-luna"

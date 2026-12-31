@@ -1,7 +1,0 @@
-# Seconds per shell self-test job, read by ai-team self-tests to fill the CI shards.
-# One line per job: <seconds> <script> [<part>]. A job that is not listed counts for 5 seconds.
-# Initial estimates for scheduling the remaining path, chain and link tests.
-# Refresh: SHELL_SELF_TESTS_RECORD=<file> composer shell-self-tests
-44 skills/laravel-public-files-audit/scripts/public-files-scan.sh chains
-22 skills/laravel-public-files-audit/scripts/public-files-scan.sh links
-22 skills/laravel-public-files-audit/scripts/public-files-scan.sh paths
