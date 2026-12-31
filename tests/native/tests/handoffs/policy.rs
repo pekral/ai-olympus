@@ -1200,7 +1200,7 @@ fn history_range_checks_the_tracked_package_without_private_memory() {
 }
 
 #[test]
-fn tinker_author_trust_uses_shared_write_access() {
+fn author_trust_uses_shared_write_access() {
     use serde_json::json;
     for (association, expected) in [
         (json!("COLLABORATOR"), true),

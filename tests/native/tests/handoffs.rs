@@ -321,7 +321,7 @@ fn composer_stats_uses_the_bundled_metrics_command() {
 }
 
 #[test]
-fn public_file_proof_matches_the_compatibility_entry() {
+fn public_file_proof_keeps_the_scope_and_redacts_contents() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     git(dir, &["init", "-q"]);
@@ -330,34 +330,17 @@ fn public_file_proof_matches_the_compatibility_entry() {
     git(dir, &["add", "public"]);
     git(dir, &["commit", "-qm", "fixture"]);
     let base = git(dir, &["rev-parse", "HEAD"]);
-    let scan = |legacy: bool| {
-        let policy = bin("ai-agent-policy");
-        let mut cmd = if legacy {
-            let mut cmd = Command::new("bash");
-            cmd.arg(root().join("skills/laravel-public-files-audit/scripts/public-files-scan.sh"))
-                .env_clear()
-                .env("PATH", std::env::var_os("PATH").unwrap())
-                .env("OLYMPUS_HISTORY_POLICY", policy);
-            cmd
-        } else {
-            let mut cmd = Command::new(policy);
-            cmd.arg("public-files");
-            cmd
-        };
-        let out = cmd
-            .args(["static", "--root"])
-            .arg(dir)
-            .args(["--proof-scope", "--changed-from", base.trim()])
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(5), "{out:?}");
-        String::from_utf8(out.stdout).unwrap()
-    };
-    let report = scan(false);
+    let out = Command::new(bin("ai-agent-policy"))
+        .args(["public-files", "static", "--root"])
+        .arg(dir)
+        .args(["--proof-scope", "--changed-from", base.trim()])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(5), "{out:?}");
+    let report = String::from_utf8(out.stdout).unwrap();
     assert!(report.contains("scope\tpublic\n"), "{report}");
     assert!(report.contains("dump-archive-backup\tcritical\tpublic/archive.sql"));
     assert!(!report.contains("PRIVATE_FIXTURE"));
-    assert_eq!(report, scan(true));
 }
 
 #[test]
@@ -1046,4 +1029,62 @@ fn offline_composer_install_keeps_built_in_commands_and_creates_no_project_tools
             .unwrap();
     assert!(workflow.contains("ai-team pack-context pack"));
     assert!(!dir.join(".tools").exists());
+}
+
+#[test]
+fn supplied_query_estimates_match_the_current_review() {
+    let head = "b".repeat(40);
+    let input = json!({"head":head, "engine":"mariadb", "steps":[{"type":"ALL","rows":12}]});
+    let run = |revision: &str| {
+        invoke(
+            Command::new(bin("ai-team")).args(["query-plan", revision]),
+            input.to_string().as_bytes(),
+        )
+    };
+    assert_eq!(json(&success(run(&head))), input);
+    let rejected = run(&"a".repeat(40));
+    assert!(!rejected.status.success());
+    assert!(rejected.stdout.is_empty());
+}
+
+#[test]
+fn public_file_shell_contract() {
+    let shard = std::env::var("SHELL_SELF_TESTS_SHARD").unwrap_or_else(|_| "all".into());
+    let cases = [
+        ("1/3", r#"["denied"]"#, 0, "SUPPLIED\t1"),
+        (
+            "2/3",
+            r#"["reachable"]"#,
+            5,
+            "FINDING\thttp-reachable\tHigh\t1",
+        ),
+        (
+            "3/3",
+            r#"["unknown","reachable"]"#,
+            3,
+            "NOT-VERIFIED\thttp-reachable\t1",
+        ),
+    ];
+    let mut ran = false;
+    for (id, input, code, expected) in cases {
+        if shard != "all" && shard != id {
+            continue;
+        }
+        ran = true;
+        let output = invoke(
+            Command::new("sh")
+                .args(["-ec", r#"exec "$1" public-files evidence"#, "policy"])
+                .arg(bin("ai-agent-policy")),
+            input.as_bytes(),
+        );
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .any(|line| line == expected)
+        );
+        assert!(output.stderr.is_empty());
+    }
+    assert!(ran, "unknown shell self-test shard");
 }
