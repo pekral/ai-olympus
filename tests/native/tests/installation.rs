@@ -1026,3 +1026,18 @@ fn both_client_guides_use_the_private_review_database() {
         }
     }
 }
+
+#[test]
+fn feature_request_names_each_installed_agent_once() {
+    let agents = stems("agents", "md");
+    assert!(!agents.is_empty());
+    let form = read(".github/ISSUE_TEMPLATE/feature_request.yml");
+    let (_, list) = form.split_once("or subagent (").unwrap();
+    let (list, _) = list.split_once(')').unwrap();
+    let mut names: Vec<_> = list
+        .split(',')
+        .map(|s| s.trim().trim_matches('`'))
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, agents.into_iter().collect::<Vec<_>>());
+}
