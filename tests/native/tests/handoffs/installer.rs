@@ -1752,3 +1752,22 @@ fn installed_roles_reference_the_shared_security_rule() {
         assert!(roles > 0);
     }
 }
+
+#[test]
+fn installed_pr_templates_keep_the_audit_private() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for skills in [".claude/skills", ".agents/skills"] {
+        let resolve = dir.join(skills).join("resolve-issue");
+        let guide = fs::read_to_string(resolve.join("references/pull-request.md")).unwrap();
+        let body = fs::read_to_string(resolve.join("templates/pull-request-body.md")).unwrap();
+        assert!(guide.contains(
+            "**Private evidence.** The run still records and verifies its audit ledger."
+        ));
+        assert!(
+            !body.lines().any(|line| line.trim() == "## Audit"),
+            "{skills}"
+        );
+    }
+}
