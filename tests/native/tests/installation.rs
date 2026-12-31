@@ -1041,3 +1041,20 @@ fn feature_request_names_each_installed_agent_once() {
     names.sort_unstable();
     assert_eq!(names, agents.into_iter().collect::<Vec<_>>());
 }
+
+#[test]
+fn agent_guide_delegates_comment_trust_to_the_tracker_rule() {
+    assert!(
+        read("docs/agents.md")
+            .contains("*Analyze every comment before you act on a tracker assignment*")
+    );
+    assert!(
+        !project_root()
+            .join("skills/code-review-jira/scripts/load-issue.sh")
+            .exists()
+    );
+    assert!(
+        read("rules/compound-engineering/tracker.md")
+            .contains("`authorAccountId` — `~/.local/bin/ai-team jira-load` output —")
+    );
+}
