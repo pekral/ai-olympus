@@ -4,6 +4,9 @@ All notable changes to `ai-olympus` will be documented in this file.
 
 ## [Unreleased]
 
+- Moved the remaining integration checks to Rust. Use `make test` in a prepared checkout. Composer continues to delegate installation to `ai-team`.
+- Laravel MySQL and MariaDB reviews now use supplied estimates or static analysis. Public file audits use local static checks and supplied access results without HTTP requests.
+
 - Composer now installs and updates Skill Checker 0.1.0 and verifies the archive and executable before use.
 - Composer now installs and updates AI Instruction Checker 0.2.0 independently of AI Code Graph and AI Context Packer.
 - Composer now installs and updates AI Code Graph and AI Context Packer automatically, independently of rule installation.

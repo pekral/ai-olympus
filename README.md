@@ -222,12 +222,12 @@ composer olympus -- memory migrate
 
 ## Testing
 
-From a checkout of this repository, install the development dependencies with `composer install`, then:
+In a trusted checkout, restore the pinned components before running the native tests.
 
 ```bash
-vendor/bin/pest tests        # run the test suite
-composer test:coverage       # require 100% coverage (PCOV)
-composer analyse             # PHPStan
+cargo run --locked --manifest-path scripts/components/Cargo.toml
+~/.local/bin/ai-team install
+make test                    # native integration and installer tests
 composer security-audit      # dependency audit
 ```
 
@@ -235,7 +235,7 @@ Run `composer instruction-check` to check the source instructions and agents. Co
 
 In a source checkout, run `~/.local/bin/ai-team project-tools context ensure` to install [AI Code Graph and AI Context Packer](CONTRIBUTING.md#native-context-tools) 0.1.0. Composer runs the plugin automatically in consuming projects. The Composer fallback runs the pinned Rust binary at `~/.local/share/ai-olympus/bin/ai-code-graph olympus`. Run `composer olympus -- graph build` to replace an older cache. Queries refresh the graph in memory and leave the cache unchanged.
 
-During the Rust migration, run `make rust-fmt` before pushing and `make rust-check` for the native installer. GitHub Actions checks component integration and Composer installation. The legacy PHP suite remains available locally through `composer build`.
+Run `make rust-fmt` before pushing. GitHub Actions verifies the Rust components and Composer installation. The PHP files in `src/` connect Composer to the Rust installer. Laravel query review uses supplied estimates. Public file audits run locally and accept supplied access results without network requests.
 
 ## Upgrading
 
