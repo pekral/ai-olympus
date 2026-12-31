@@ -1771,3 +1771,34 @@ fn installed_pr_templates_keep_the_audit_private() {
         );
     }
 }
+
+#[test]
+fn installed_tracker_rules_keep_approval_and_review_boundaries() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for client in [".claude", ".codex"] {
+        let rules = dir.join(client).join("rules");
+        for (file, marker) in [
+            (
+                "compound-engineering/backlog.md",
+                "An EPIC tree is never created without a human's approval",
+            ),
+            (
+                "compound-engineering/orchestration.md",
+                "the exception covers reading the template only, never writing it",
+            ),
+            (
+                "compound-engineering/tracker.md",
+                "**Both directions are verified.**",
+            ),
+            (
+                "jira/general.md",
+                "**No status change once the code review has started.**",
+            ),
+        ] {
+            let rule = fs::read_to_string(rules.join(file)).unwrap();
+            assert!(rule.contains(marker), "{client}/{file}: {marker}");
+        }
+    }
+}
