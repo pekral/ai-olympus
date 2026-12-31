@@ -1802,3 +1802,24 @@ fn installed_tracker_rules_keep_approval_and_review_boundaries() {
         }
     }
 }
+
+#[test]
+fn installed_support_analysis_uses_the_registered_jira_marker() {
+    let tmp = project();
+    let dir = tmp.path();
+    install(dir, &["--force"]);
+    for (client, skills) in [(".claude", ".claude/skills"), (".codex", ".agents/skills")] {
+        let rule =
+            fs::read_to_string(dir.join(client).join("rules/code-review/general.md")).unwrap();
+        let skill =
+            fs::read_to_string(dir.join(skills).join("analyze-support-issue/SKILL.md")).unwrap();
+        assert!(
+            rule.contains("`support-analysis` (the support-issue analysis"),
+            "{client}"
+        );
+        assert!(
+            skill.contains("~/.local/bin/ai-team jira-upsert <KEY> <source-file> support-analysis"),
+            "{skills}"
+        );
+    }
+}
